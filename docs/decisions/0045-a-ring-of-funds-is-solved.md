@@ -72,7 +72,7 @@ were opened after it was reviewed. A second program that shares no code,
 in Python with fractions, worked out all 199,120,186 lines of the public
 fund filings from 2019 Q4 to 2026 Q3, and six graphs with rings of up to
 three hundred funds planted among real ones. No line differs. The times,
-and where laicai loses, are in [Benchmarks](../BENCHMARKS.md#funds-that-hold-each-other).
+and where laicai loses, are in [Benchmarks](../benchmarks/funds.md#funds-that-hold-each-other).
 
 SciPy came within a third of the first version that worked, so the whole
 flattening was gone over: weights in half the memory, totals read back

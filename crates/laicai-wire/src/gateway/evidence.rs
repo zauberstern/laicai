@@ -1,22 +1,20 @@
 //! Holding a reading against the document it was taken from.
 //!
-//! Whoever read the notice (a person, an OCR pipeline, a quarantined
-//! model) can say where in it each figure stands and how sure they are.
-//! The gateway then checks their work without trusting it: the cited
-//! place must state the figure, exactly, in either number culture. A
-//! misread digit is refused before it is ever a reservation; a field
-//! nobody cited, or one the extractor was unsure of, goes to a person
-//! with the doubt named.
-//!
-//! The agent learns from this only whether its own figures match the
-//! document. The document's words still never reach it.
+//! Whoever read the notice says where each figure stands and how sure they
+//! are. The cited place must state the figure exactly, in either number
+//! culture, or the proposal is refused. A field nobody cited, or one the
+//! reader was unsure of, goes to a person with the doubt named. The agent
+//! learns only whether its own figures match.
 
-use super::{Gateway, Refusal, parse_date};
 use laicai_core::{Currency, CustodianId, Money, Units};
 use laicai_flow::Handle;
 use laicai_gate::Doubt;
 use laicai_seal::claims::{self, Fact};
 use serde_json::Value;
+
+use super::say::parse_date;
+use super::{Gateway, Refusal};
+use crate::guard;
 
 /// The fields of a reading that a document can vouch for.
 const FIELDS: [&str; 9] = [
@@ -32,8 +30,10 @@ const FIELDS: [&str; 9] = [
 ];
 
 /// What the evidence showed.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct Grounding {
+    /// The document it was in.
+    pub document: Handle,
     /// Fields the document contradicts, said the way the agent will be told.
     pub contradicted: Vec<String>,
     /// Fields that hold as far as they go, but not far enough.
@@ -41,14 +41,27 @@ pub(super) struct Grounding {
     /// The mark of the bank's movement the reading is, when the evidence
     /// is a bank's file.
     pub movement: Option<laicai_core::Digest>,
+    /// What the text is known by, when it is not a bank's file, which has
+    /// many bookings in it.
+    pub digest: Option<String>,
+}
+
+impl Grounding {
+    fn of(document: Handle) -> Grounding {
+        Grounding {
+            document,
+            contradicted: Vec::new(),
+            doubts: Vec::new(),
+            movement: None,
+            digest: None,
+        }
+    }
 }
 
 impl Gateway {
     /// Checks every field of `reading` against the places `evidence` cites.
-    ///
-    /// A bank's file is held to more than its places: the reading has to
-    /// be a movement the file reports, whole, and proposed `at` the bank
-    /// that sent it.
+    /// For a bank's file the reading also has to be a movement it reports,
+    /// whole, proposed `at` the bank that sent it.
     pub(super) fn ground(
         &self,
         reading: &Value,
@@ -62,17 +75,16 @@ impl Gateway {
             .ok_or_else(|| Refusal("`evidence.document` must be a source handle".into()))?;
         // Untrusted, and it stays so: nothing read here is returned, only
         // whether the reading's own figures stand where it says they do.
-        let sealed = self
+        let document = self
             .vault
             .reveal(handle, self.session.grant.cell)
             .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-        let document: &str = sealed.value();
         if let Some((file, custodian)) = self.bank_file(handle)? {
             let held = self.against_file(reading, at, &file, custodian);
             return Ok(Grounding {
                 movement: held.as_ref().ok().copied(),
                 contradicted: held.err().into_iter().collect(),
-                ..Grounding::default()
+                ..Grounding::of(handle)
             });
         }
         let Some(Value::Object(cited)) = evidence.get("fields") else {
@@ -90,7 +102,11 @@ impl Gateway {
             .and_then(Value::as_str)
             .and_then(Currency::from_code);
 
-        let mut grounding = Grounding::default();
+        let cell = self.session.grant.cell;
+        let mut grounding = Grounding {
+            digest: Some(guard::document_digest(&self.pseudonyms, cell, document)),
+            ..Grounding::of(handle)
+        };
         self.holding_named(reading, cited, document, &mut grounding)?;
         for field in FIELDS {
             let Some(value) = reading.get(field).and_then(Value::as_str) else {
@@ -186,16 +202,14 @@ impl Gateway {
         Ok(())
     }
 
-    /// Where the documents behind a proposed capital call ask to be
-    /// paid, held against where the office file says the holding is
-    /// paid. `None` for any other proposal, and for a call that names no
-    /// document at all.
+    /// Where the documents behind a proposed capital call ask to be paid,
+    /// held against the holding's accounts in the office file. `None` for any
+    /// other proposal, and for a call that names no document.
     ///
     /// One person may approve only a call that cites its notice for the
-    /// holding and the amount, whose documents name at least one account,
-    /// every one of them on file, and nowhere the word IBAN without an
-    /// account after it. Every document the proposal names is searched,
-    /// as evidence or as a source.
+    /// holding and the amount, and whose documents name at least one account,
+    /// all on file, and nowhere the word IBAN without an account after it.
+    /// Every document the proposal names is searched.
     pub(super) fn where_paid(&self, args: &Value) -> Result<Option<Paid>, Refusal> {
         let reading = &args["reading"];
         if reading.get("kind").and_then(Value::as_str) != Some("capital_call") {
@@ -210,14 +224,27 @@ impl Gateway {
                 .into_iter()
                 .flatten(),
         );
+        let named: Vec<Handle> = named
+            .filter_map(Value::as_str)
+            .filter_map(Handle::parse)
+            .collect();
+        // Which of several is the notice is only known if one is cited.
+        let one = cited.is_some() || named.windows(2).all(|two| two[0] == two[1]);
+        let notice = named.first().copied().filter(|_| one);
         let mut found = crate::iban::Found::default();
+        let mut holders: Vec<String> = Vec::new();
         let mut any = false;
-        for handle in named.filter_map(Value::as_str).filter_map(Handle::parse) {
+        for handle in named {
             let sealed = self
                 .vault
                 .reveal(handle, cell)
                 .map_err(|_| Refusal(format!("unknown source {handle}")))?;
-            let here = crate::iban::found(sealed.value());
+            let here = crate::iban::found(sealed);
+            for name in crate::holder::named(sealed) {
+                if !holders.contains(&name) && holders.len() <= crate::holder::MOST {
+                    holders.push(name);
+                }
+            }
             found.doubtful += here.doubtful;
             for iban in here.valid {
                 if !found.valid.contains(&iban) {
@@ -229,12 +256,20 @@ impl Gateway {
         if !any {
             return Ok(None);
         }
-        let on_file = reading
+        let holding = reading
             .get("fund")
             .and_then(Value::as_u64)
             .and_then(|id| u32::try_from(id).ok())
-            .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)))
-            .map_or(&[][..], |holding| &holding.pay_to);
+            .and_then(|id| self.world.private.get(&laicai_core::InstrumentId(id)));
+        let on_file = holding.map_or(&[][..], |holding| &holding.pay_to);
+        let holders = holding.map_or_else(Vec::new, |holding| {
+            let fits = |says: String| Holder {
+                fits: crate::holder::fits(&says, &holding.name),
+                on_file: holding.name.clone(),
+                says,
+            };
+            holders.into_iter().map(fits).collect()
+        });
         let tied = evidence
             .and_then(|e| e.get("fields"))
             .is_some_and(|fields| fields.get("fund").is_some() && fields.get("amount").is_some());
@@ -251,8 +286,9 @@ impl Gateway {
         Ok(Some(Paid {
             why,
             pay_to: found.valid,
+            holders,
             unreadable: found.doubtful,
-            notice: cited.and_then(Value::as_str).map(str::to_owned),
+            notice,
         }))
     }
 }
@@ -263,10 +299,20 @@ pub(super) struct Paid {
     pub why: Option<&'static str>,
     /// The accounts the documents name.
     pub pay_to: Vec<String>,
+    /// Whose accounts they say those are.
+    pub holders: Vec<Holder>,
     /// How often they say IBAN with no account after it.
     pub unreadable: usize,
-    /// The handle of the notice cited as evidence.
-    pub notice: Option<String>,
+    /// The notice: what is cited as evidence, or else the only source.
+    pub notice: Option<Handle>,
+}
+
+/// Whose account it is by the notice, beside the name on file.
+pub(super) struct Holder {
+    pub says: String,
+    pub on_file: String,
+    /// See [`crate::holder::fits`].
+    pub fits: &'static str,
 }
 
 /// The byte range a citation names.

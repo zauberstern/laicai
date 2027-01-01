@@ -64,7 +64,7 @@ One machine, the build before against the build after:
 
 DuckDB flattens the same invented market in 3.1 s. The real one could not be
 fetched where this was measured, so the published figures for it are still
-those of the old build. The [race](../BENCHMARKS.md#the-same-race-on-real-payments)
+those of the old build. The [race](../benchmarks/ledger.md#the-same-race-on-real-payments)
 was run again in full.
 
 **Still lost: restart, to SQLite.** It reads what it is asked for and

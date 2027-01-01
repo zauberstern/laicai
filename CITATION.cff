@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use laicai or write about it, please cite it like this."
-title: "laicai: exact books for the age of agents"
+title: "laicai: an exact ledger, and a gateway for AI agents"
 type: software
 authors:
   - given-names: Kartik
@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/zauberstern/laicai"
 url: "https://zauberstern.github.io/laicai/"
 license: Apache-2.0
-version: 0.2.0
-date-released: "2026-12-26"
+version: 0.4.1
+date-released: "2027-01-01"
 keywords:
   - double-entry ledger
   - Model Context Protocol

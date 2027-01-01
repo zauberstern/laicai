@@ -1,11 +1,8 @@
 //! A clearing too large for one chain, as several that are each fair.
 //!
-//! What a clearing cancels runs round in loops, and cash runs from whoever
-//! brings it to whoever is paid. Count the world outside as one more party
-//! and all of it is loops. [`split`] takes them off one at a time and puts
-//! them together into parts of no more than so many transfers. A part is
-//! whole loops and nothing else, so it moves nobody: a book that has some
-//! of the parts and not yet the others is as fair as one that has all.
+//! With the world outside as one more party, all that a clearing moves runs
+//! in loops. [`split`] puts whole loops together into parts, so a book that
+//! has only some of the parts is as fair as one that has all.
 
 use super::{Clearing, Debt, Purse};
 
@@ -35,15 +32,12 @@ pub enum Unsplit {
 const NOWHERE: usize = usize::MAX;
 
 /// The parts of `clearing`, none of more than `limit` transfers in a book.
-///
-/// Together they cancel and pay exactly what it does. The same clearing is
-/// always split the same way.
+/// Together they do exactly what it does, and the split is always the same.
 ///
 /// # Errors
 ///
-/// It does not fit `limit` as it is, and a single loop of it is longer
-/// than `limit` if booked alone; or `clearing` is not one that
-/// [`super::verify`] passes.
+/// A single loop of it is longer than `limit`, or [`super::verify`] does not
+/// pass it.
 pub fn split(
     parties: u32,
     debts: &[Debt],
@@ -235,12 +229,10 @@ impl<'a> Packer<'a> {
         }
     }
 
-    /// How many transfers `round` adds to the part in hand, and how many
-    /// it saves there by cancelling the rest of a debt.
-    ///
-    /// A debt takes one transfer to settle and one more to reserve what is
-    /// left of it. A party takes one to set its sides off, and cash one
-    /// each way.
+    /// How many transfers `round` adds to the part in hand, and how many it
+    /// saves there by cancelling the rest of a debt. A debt takes one to
+    /// settle and one to reserve the rest; a party one to set its sides off,
+    /// and one each way for cash.
     fn weigh(&self, round: &[u32], amount: u64) -> (usize, usize) {
         let (mut more, mut less) = (0, 0);
         for arc in round {

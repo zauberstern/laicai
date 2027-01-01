@@ -502,3 +502,204 @@ fn an_edited_archive_is_refused() {
     std::fs::write(&path, bytes).unwrap();
     assert!(refused(&dir, &["--show"]).contains("not a log"));
 }
+
+/// Which debts of a party a proposal cancels, and how much of each.
+fn cancelled(dir: &Path, party: &str) -> Vec<(u64, String)> {
+    let looked = net(dir, &["--look", "1", "--party", party]);
+    let statement = looked[0].get("draft").or(looked[0].get("statement"));
+    let owes = statement.unwrap()["owes"].as_array().unwrap().iter();
+    let line = |l: &Value| {
+        let cancelled = l["cancelled"].as_str().unwrap().to_owned();
+        (l["debt"].as_u64().unwrap(), cancelled)
+    };
+    owes.map(line).collect()
+}
+
+#[test]
+fn the_oldest_debts_go_first_when_that_is_asked_for_and_still_do_after_a_restart() {
+    let dir = room("oldest");
+    let debts = dir.join("debts");
+    let debt = |n: u32, from: u32, to: u32, amount: &str, since: &str| {
+        json!({ "debt": n, "from": from, "to": to, "amount": amount, "since": since }).to_string()
+    };
+    let lines = [
+        debt(1, 1, 2, "100.00", "2026-10-01"),
+        debt(2, 2, 1, "60.00", "2026-11-20"),
+        debt(3, 2, 1, "60.00", "2026-10-03"),
+        debt(4, 2, 1, "60.00", "2025-09-01"),
+    ];
+    std::fs::write(&debts, lines.join("\n")).unwrap();
+    let debts = debts.to_str().unwrap();
+    let agent = agent();
+    let ask = [
+        "--debts",
+        debts,
+        "--propose",
+        "--oldest-first",
+        "--token",
+        &agent,
+    ];
+    let proposed = &net(&dir, &ask)[1];
+    assert_eq!(proposed["cancelled"], "200.00");
+    assert_eq!(proposed["oldest_first"], true);
+    assert_eq!(proposed["most_possible"], true);
+    let oldest = [(3, "40.00".to_owned()), (4, "60.00".to_owned())];
+    assert_eq!(cancelled(&dir, "2"), oldest);
+    // The proof is read back from the archive before a person may approve.
+    assert_eq!(approve(&dir)[0]["state"], "booked");
+    assert_eq!(cancelled(&dir, "2"), oldest);
+    assert_eq!(net(&dir, &["--show"])[0]["owed"], "80.00");
+    let said = refused(
+        &dir,
+        &[
+            "--propose",
+            "--oldest-first",
+            "--cash",
+            "1=5",
+            "--token",
+            &agent,
+        ],
+    );
+    assert!(said.contains("says nothing beside"), "{said}");
+}
+
+#[test]
+fn what_is_open_is_settled_in_few_payments_and_a_failure_is_followed() {
+    let dir = room("settle");
+    let lines = net(&dir, &["--debts", DEBTS, "--settle", "--if-fails", "1"]);
+    let count = lines.len();
+    // 1 owes 1600 and 3 owes 2800 more than they are owed; 2, 4 and 5 are
+    // owed 1949.50, 350.50 and 2100. No few of these five make nought.
+    let settled = json!({
+        "payments": 4, "instead_of": 7, "fewest_possible": true, "at_least": 4,
+    });
+    assert_eq!(lines[count - 2], settled, "{lines:?}");
+    let failed = &lines[count - 1];
+    assert_eq!(failed["if_fails"], 1);
+    assert_eq!(failed["whole"], true);
+    // The paper merchant gets nothing of its 8200 and passes that on.
+    assert_eq!(
+        failed["cannot_pay_in_full"][0]["name"],
+        "Papierhaus Sonntag"
+    );
+    let with = |cash: &str| net(&dir, &["--if-fails", "1", "--cash", cash])[0].clone();
+    assert_eq!(with("2=10000,3=1000")["cannot_pay_in_full"], json!([]));
+
+    // Once the loops are gone, so is most of what a failure can do.
+    net(&dir, &["--propose", "--token", &agent()]);
+    approve(&dir);
+    let after = &net(&dir, &["--if-fails", "1"])[0];
+    let amount = |v: &Value| v["lost_in_all"].as_str().unwrap().replace('.', "");
+    let amount = |v: &Value| amount(v).parse::<u64>().unwrap();
+    assert!(amount(after) * 3 < amount(failed), "{after} {failed}");
+}
+
+#[test]
+fn a_party_that_fails_is_closed_out_against_each_of_the_others() {
+    let dir = room("close-out");
+    net(&dir, &["--debts", DEBTS]);
+    let token = agent();
+    let closed = net(&dir, &["--close-out", "1", "--token", &token]);
+    assert_eq!(closed[0]["closes_out"], 1);
+    // Of the seven debts two run both ways between the same two.
+    assert_eq!(closed[0]["cancelled"], "1400.00", "{closed:?}");
+    let looked = net(&dir, &["--look", "1", "--party", "3"]);
+    assert_eq!(looked[0]["draft"]["closes_out"], 1);
+    assert_eq!(
+        looked[0]["draft"]["net_before"],
+        looked[0]["draft"]["net_after"]
+    );
+    assert_eq!(approve(&dir)[0]["state"], "booked");
+    let shown = net(&dir, &["--show"]);
+    assert_eq!(shown[0]["owed"], "23150.50");
+    // Nothing is left to set off, and it is said so.
+    let why = refused(&dir, &["--close-out", "1", "--token", &token]);
+    assert!(why.contains("nothing to set off"), "{why}");
+    refused(&dir, &["--close-out", "9", "--token", &token]);
+    refused(&dir, &["--close-out", "1"]);
+}
+
+#[test]
+fn more_than_one_payment_can_be_of_is_not_called_settled() {
+    let dir = room("too-much");
+    let debts = dir.join("debts");
+    let row = |debt: u32, to: u32| {
+        json!({ "debt": debt, "from": 1, "to": to, "amount": "100000000000000000.00",
+            "since": "2026-10-02" })
+    };
+    std::fs::write(&debts, format!("{}\n{}\n", row(1, 2), row(2, 3))).unwrap();
+    let ask = ["--debts", debts.to_str().unwrap(), "--settle"];
+    let said = net_in(CIRCLE, &dir, &ask).unwrap_err();
+    assert!(said.contains("more in the end than one payment"), "{said}");
+}
+
+#[test]
+fn it_says_whose_cash_would_cancel_how_much_and_books_nothing() {
+    let dir = room("cash-helps");
+    net(&dir, &["--debts", DEBTS]);
+    let before = journal(&dir);
+    let first = |party: u32, name: &str, debts: u32| json!({ "party": party, "name": name, "first_cent_cancels": debts });
+    let whose = [
+        first(3, "Spedition Vier Tore", 3),
+        first(1, "Mühlbach Druckerei", 2),
+        first(2, "Papierhaus Sonntag", 1),
+    ];
+    let lines = net(&dir, &["--cash-helps"]);
+    assert_eq!(lines[..3], whose);
+    assert_eq!(
+        lines[3..],
+        [json!({ "cancelled_without_cash": "19100.00" })]
+    );
+
+    let lines = net(&dir, &["--cash-helps", "--cash", "1=100,3=500"]);
+    assert_eq!(lines[..3], whose);
+    let adds = |line: &Value| (line["party"].clone(), line["it_adds"].clone());
+    assert_eq!(adds(&lines[3]), (json!(1), json!("100.00")));
+    assert_eq!(adds(&lines[4]), (json!(3), json!("1250.50")));
+    assert_eq!(
+        lines[5],
+        json!({
+            "cancelled_without_cash": "19100.00", "cancelled_with_it": "20550.50",
+            "cash_used": "600.00", "each_cent_cancels": "2.41",
+        })
+    );
+    assert!(journal(&dir) == before);
+    // What a proposal with that cash would then say.
+    let agent = agent();
+    let proposed = &net(
+        &dir,
+        &["--propose", "--token", &agent, "--cash", "1=100,3=500"],
+    )[0];
+    assert_eq!(proposed["cancelled"], "20550.50");
+    assert_eq!(proposed["cash_needed"], "600.00");
+
+    let why = refused(&dir, &["--cash-helps", "--cash", "9=100"]);
+    assert!(
+        why.contains("there is no party 9") || why.contains("party 9"),
+        "{why}"
+    );
+    let why = refused(&dir, &["--cash-helps", "--cash", "1=0"]);
+    assert!(why.contains("offers no cash"), "{why}");
+}
+
+#[test]
+fn a_sum_is_lent_where_it_cancels_the_most() {
+    let dir = room("lend");
+    net(&dir, &["--debts", DEBTS]);
+    let before = journal(&dir);
+    let lines = net(&dir, &["--cash-helps", "--lend", "2000"]);
+    let lend =
+        |party: u32, name: &str, sum: &str| json!({ "party": party, "name": name, "lend": sum });
+    assert_eq!(lines[3], lend(1, "Mühlbach Druckerei", "1300.00"));
+    assert_eq!(lines[4], lend(3, "Spedition Vier Tore", "700.00"));
+    assert_eq!(lines[5]["cancelled_with_it"], "22150.50");
+    // More than is of use is not lent.
+    let lines = net(&dir, &["--cash-helps", "--lend", "99999"]);
+    assert_eq!(lines[5]["cash_used"], "4400.00");
+    assert_eq!(lines[5]["cancelled_with_it"], "24550.50");
+    let more = net(&dir, &["--cash-helps", "--lend", "90000000000000000"]);
+    assert_eq!(more, lines);
+    let why = refused(&dir, &["--cash-helps", "--lend", "0"]);
+    assert!(why.contains("nothing to lend"), "{why}");
+    assert!(journal(&dir) == before);
+}

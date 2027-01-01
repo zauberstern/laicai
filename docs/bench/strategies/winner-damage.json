@@ -1,0 +1,11 @@
+{
+ "bytes": 1043373,
+ "bent": 300,
+ "refused": 300,
+ "noticed": 300,
+ "check": [
+  "winner.journal: 3328 commands, 4 accounts, 58048 postings, every invariant holds",
+  "checked on its own: give --archive and --notary to learn whether its end is missing",
+  "state dfc008336d55e7fd36e07b42c4edc2c30db794641dd28a5caa99385caf9e295d"
+ ]
+}

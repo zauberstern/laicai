@@ -1,10 +1,8 @@
-//! Identifiers.
+//! Identifiers, each a type of its own, so that the compiler catches a cell
+//! where an account belongs.
 //!
-//! Each identifier is a newtype so that the compiler, not a code reviewer,
-//! catches a cell id passed where an account id belongs. Widths follow the
-//! data they name: accounts and transfers use 128 bits like TigerBeetle, so
-//! ids can be minted client-side without coordination; cells, instruments and
-//! issuers are small dense indexes that double as array offsets.
+//! Accounts and transfers have 128 bits, so that ids can be made without
+//! asking anybody; the others are small and dense and serve as array offsets.
 
 use core::fmt;
 
@@ -70,9 +68,7 @@ impl CustodianId {
 }
 
 impl IssuerId {
-    /// The bucket for exposure that could not be traced to any issuer.
-    ///
-    /// Look-through never drops weight it cannot place; it parks it here so
-    /// that totals still add up and the gap stays visible.
+    /// The bucket for exposure traced to no issuer. Look-through never drops
+    /// weight it cannot place, so totals still add up and the gap shows.
     pub const UNMAPPED: IssuerId = IssuerId(u32::MAX);
 }

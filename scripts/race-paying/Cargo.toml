@@ -1,0 +1,22 @@
+[package]
+name = "race-paying"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# A crate of its own: the workspace's gates are about laicai, and this is
+# about racing it.
+[workspace]
+
+[dependencies]
+laicai-book = { path = "../../crates/laicai-book" }
+laicai-core = { path = "../../crates/laicai-core" }
+laicai-gate = { path = "../../crates/laicai-gate" }
+gridlock = { git = "https://github.com/vantacorehq/gridlock", rev = "7ae03a167f6ff83c1396eeceee0b1495d1d5def4" }
+unjam = { git = "https://github.com/Fipsicipsi/unjam", rev = "7dab9bb91a377ceff5425d7e5f8fe0e9592a600e" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+overflow-checks = true

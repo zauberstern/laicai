@@ -1,24 +1,14 @@
-//! The book: laicai's double-entry ledger.
+//! The book: laicai's double-entry ledger, after TigerBeetle's data model.
 //!
-//! Accounts carry four running totals (pending and posted, debit and credit)
-//! and every transfer moves one amount from one account to another on the
-//! same ledger, inside one cell. On top of that small core sit the four
-//! mechanisms the rest of laicai leans on:
+//! Every transfer moves one amount between two accounts of one ledger and one
+//! cell. On top of that:
 //!
-//! * **Two-phase transfers.** A transfer can reserve value (`pending`) and be
-//!   settled (`post_pending`) or released (`void_pending`) later, or lapse on
-//!   its own after a timeout. An AI-proposed booking lives here, fully
-//!   checked against balance constraints, until a human posts it.
-//! * **Linked chains.** Consecutive transfers flagged `linked` succeed or
-//!   fail together, so a dividend with its withholding-tax and FX legs is
-//!   never half booked.
-//! * **Two clocks.** Every posting records when it happened (effective
-//!   date) and when the book learned of it (timestamp), so restatements are
-//!   new facts rather than edits, and past reports can be reproduced.
-//! * **A journal.** Commands are framed, checksummed and synced before they
-//!   are applied, and the book is rebuilt from them after a crash.
-//!
-//! The shapes follow TigerBeetle's data model; see `model` for why.
+//! - **Two-phase transfers** reserve value, and later settle it, release it
+//!   or lapse. An agent's proposal waits here until a human posts it.
+//! - **Linked chains** of transfers succeed or fail together.
+//! - **Two clocks**: when it happened and when the book learned of it. A
+//!   restatement is a new fact and never an edit.
+//! - **A journal** has every command on the disk before anybody is told.
 
 mod book;
 mod early;
@@ -31,7 +21,11 @@ mod planes;
 pub mod store;
 mod stretch;
 mod table;
+mod turns;
 
+/// The book's own arithmetic, for proofs in other crates to run.
+#[cfg(kani)]
+pub use book::proofs::{moves, resolves};
 pub use book::{Book, Command, Posting, Reply, Violation};
 pub use early::{Answer, Starting};
 pub use journal::{FileStorage, Journal, JournalError, Mark, MemStorage, Position, Storage};
@@ -41,11 +35,14 @@ pub use model::{
 };
 pub use paged::{Opened, PagedBook};
 
-/// A book that writes every command to its journal before applying it.
+/// A book with a journal: every command is durable before it is applied, or
+/// with [`DurableBook::submit_ahead`] before anybody may be told of it.
 #[derive(Debug)]
 pub struct DurableBook<S: Storage> {
     book: Book,
     journal: Journal<S>,
+    /// Commands applied to the book and not yet in the journal.
+    ahead: Vec<Command>,
 }
 
 impl<S: Storage> DurableBook<S> {
@@ -56,15 +53,50 @@ impl<S: Storage> DurableBook<S> {
         for command in &recovery.commands {
             book.execute(command);
         }
-        Ok((DurableBook { book, journal }, recovery.torn_bytes))
+        let ahead = Vec::new();
+        Ok((
+            DurableBook {
+                book,
+                journal,
+                ahead,
+            },
+            recovery.torn_bytes,
+        ))
     }
 
-    /// Journals the command, then applies it. If the journal write fails the
-    /// book is untouched and the error is returned; the journal is poisoned
-    /// and the process should restart.
+    /// Journals the command, and what was [submitted
+    /// ahead](Self::submit_ahead) before it, then applies it. If the write
+    /// fails the book is untouched, and the process should restart.
     pub fn submit(&mut self, command: &Command) -> Result<Reply, JournalError> {
+        self.catch_up()?;
         self.journal.append(command)?;
         Ok(self.book.execute(command))
+    }
+
+    /// Applies the command and leaves the journal for
+    /// [`catch_up`](Self::catch_up), so that many share one sync. Until then
+    /// nobody may be told the reply or anything read from the book.
+    pub fn submit_ahead(&mut self, command: &Command) -> Reply {
+        self.ahead.push(command.clone());
+        self.book.execute(command)
+    }
+
+    /// How many commands the book is ahead of its journal.
+    pub fn ahead(&self) -> usize {
+        self.ahead.len()
+    }
+
+    /// Makes durable whatever the book is ahead by, as one batch.
+    ///
+    /// # Errors
+    ///
+    /// Writing failed, or a command is longer than a journal takes. The book
+    /// then holds what the disk may not, takes nothing further, and the
+    /// process should restart.
+    pub fn catch_up(&mut self) -> Result<(), JournalError> {
+        self.journal.append_all(&self.ahead)?;
+        self.ahead.clear();
+        Ok(())
     }
 
     /// The book, for reading.
@@ -169,13 +201,5 @@ impl From<JournalError> for PagesError {
 impl From<store::StoreError> for PagesError {
     fn from(e: store::StoreError) -> Self {
         PagesError::Store(e)
-    }
-}
-
-impl DurableBook<FileStorage> {
-    /// Opens a journal file on disk.
-    pub fn open_file(path: &std::path::Path) -> Result<(Self, u64), JournalError> {
-        let storage = FileStorage::open(path).map_err(JournalError::Io)?;
-        DurableBook::open(storage)
     }
 }

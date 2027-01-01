@@ -1,23 +1,59 @@
 //! `serve --sso`: tokens from the company's own login, beside capabilities.
-//!
-//! Two files. The rules say whom to trust and what follows from a claim;
-//! they are read once, at the start. The provider's public keys are read
-//! again whenever that file changes, because providers change keys on
-//! their own schedule. laicai does not fetch them: it makes no connections
-//! of its own, and what does the fetching can be a line of cron.
+//! The rules are read once. The provider's public keys are read again
+//! whenever their file changes; laicai makes no connections of its own, so
+//! fetching them is for cron.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use ed25519_dalek::VerifyingKey;
 use laicai_flow::{KeySet, Trust};
 use laicai_wire::Logins;
+use laicai_wire::door::{Admitted, Caller, Door as Side};
+use laicai_wire::hub::Denied;
 use serde_json::json;
 
+use crate::args::read_text;
 use crate::watched::Watched;
 
 /// The company's login, as the server holds it.
 pub(crate) struct Company {
     known: Watched<Arc<(Trust, KeySet)>>,
+}
+
+/// Where callers show their tokens. Any connection may ask it at any time.
+pub(crate) struct Door {
+    issuer: VerifyingKey,
+    company: Option<Mutex<Company>>,
+    pub(crate) front: Front,
+}
+
+impl Door {
+    pub(crate) fn new(issuer: VerifyingKey, company: Option<Company>, front: Front) -> Door {
+        Door {
+            issuer,
+            company: company.map(Mutex::new),
+            front,
+        }
+    }
+
+    /// Who `caller` is, by the keys as they are now.
+    pub(crate) fn admit(
+        &self,
+        caller: Caller<'_>,
+        side: Side,
+        now: u64,
+    ) -> Result<Admitted, Denied> {
+        let logins = match &self.company {
+            // The file is looked at with the lock held; the token is not.
+            Some(company) if caller.by_company() => company
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .logins(),
+            _ => Logins::None,
+        };
+        Admitted::check(caller, side, &self.issuer, &logins, now)
+    }
 }
 
 /// What clients without a good token are told, so that they can get one.
@@ -34,7 +70,7 @@ impl Company {
     /// Reads the rules at `path` and the keys they name, whose own path is
     /// taken from where the rules are.
     pub(crate) fn open(path: &str) -> Result<(Company, Front), String> {
-        let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+        let text = read_text(path)?;
         let (trust, keys) = Trust::parse(&text).map_err(|e| format!("{path}: {e}"))?;
         let keys = Path::new(path).with_file_name("").join(keys);
         let keys = keys.to_str().ok_or("the path of the keys is not text")?;
@@ -45,7 +81,7 @@ impl Company {
         Ok((Company { known }, front))
     }
 
-    pub(crate) fn logins(&mut self) -> Logins {
+    fn logins(&mut self) -> Logins {
         self.known
             .now()
             .map_or(Logins::Unreadable, |known| Logins::Known(Arc::clone(known)))

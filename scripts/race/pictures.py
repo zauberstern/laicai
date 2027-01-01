@@ -27,6 +27,7 @@ from bench_report import COPPER, GRID, INK, MUTED, OUT, SERIF, SURFACE, TEAL, W,
 from logos import mark  # noqa: E402
 
 STONE = "#8D8A84"
+LETTERS = {"PostgreSQL": "PG"}
 WAYS = {
     None: "laicai with history in memory",
     "against_disk": "laicai with history on disk",
@@ -135,20 +136,32 @@ def everything(report):
     c.save("race-real-all.svg")
 
 
+def coin(name, x, y, group="", r=15):
+    """An engine as a coin: the arch for laicai, its owner's mark, or two letters where there is no mark."""
+    size = round(r * 1.2)
+    theirs = mark(name, x - size / 2, y - size / 2, size)
+    if theirs:
+        return f'<g{group}><circle cx="{x}" cy="{y}" r="{r}" fill="#FFFFFF" stroke="{STONE}" stroke-width="2"/>{theirs}</g>'
+    if name.startswith("laicai"):
+        colour, face = COPPER, f'<path d="M{x - 6},{y + 7} v-7 a6,6 0 0 1 12,0 v7" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>'
+    else:
+        letters = LETTERS[name]
+        colour, face = STONE, f'<text x="{x}" y="{y + 4.5}" font-size="{r - 2}" font-weight="600" fill="#FFFFFF" text-anchor="middle">{letters}</text>'
+    return f'<g{group}><circle cx="{x}" cy="{y}" r="{r}" fill="{colour}" stroke="{SURFACE}" stroke-width="2"/>{face}</g>'
+
+
 def lap(report, moving):
     """Rings with a coin on each. One turn is so many payments, and takes as long as they took."""
     laps_of = 2_000_000
     rates = {name: row["per_second"] for name, row in report["workloads"]["full"]["post"].items()}
     ours = "laicai, behind a socket"
-    field = [(ours, None, COPPER)] + sorted(
-        (("TigerBeetle", "TB", STONE), ("SQLite", "SQ", STONE), ("PostgreSQL", "PG", STONE)), key=lambda e: -rates[e[0]]
-    )
-    cx, cy, outer, gap = 190, 262, 148, 35
+    field = [ours] + sorted(("TigerBeetle", "SQLite", "PostgreSQL"), key=lambda name: -rates[name])
+    cx, cy, outer, gap = 190, 262, 148, 37
     c = Picture(
         460,
         "The race, at its real speed" if moving else "Where each is when laicai has gone round once",
         "Once round is two million payments, every batch on the disk before it counts.",
-        "Payments a second: " + ", ".join(f"{name} {rates[name]:,}" for name, _, _ in field) + ".",
+        "Payments a second: " + ", ".join(f"{name} {rates[name]:,}" for name in field) + ".",
     )
     first = laps_of / rates[ours]
     rules = [
@@ -156,7 +169,7 @@ def lap(report, moving):
         "@keyframes upright{from{transform:rotate(0)}to{transform:rotate(-360deg)}}",
     ]
     rings, coins, table = [], [], []
-    for i, (name, short, colour) in enumerate(field):
+    for i, name in enumerate(field):
         r, seconds = outer - i * gap, laps_of / rates[name]
         angle = 360 * first / seconds
         for group, about, turn, name_of in ((f".r{i}", cy, angle, "round"), (f".u{i}", cy - r, -angle, "upright")):
@@ -164,18 +177,9 @@ def lap(report, moving):
             rules.append(f"{group}{{transform-origin:{cx}px {about}px;{does}}}")
         rings.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{GRID}" stroke-width="3"/>')
 
-        def coin(x, y, group=""):
-            face = f'<text x="{x}" y="{y + 5}" font-size="13" font-weight="600" fill="#FFFFFF" text-anchor="middle">{short}</text>'
-            if short is None:  # The arch.
-                face = f'<path d="M{x - 6},{y + 7} v-7 a6,6 0 0 1 12,0 v7" fill="none" stroke="#FFFFFF" stroke-width="3.5"/>'
-            theirs = mark(name, x - 9, y - 9, 18)
-            if theirs:  # Their own mark, on a pale coin.
-                return f'<g{group}><circle cx="{x}" cy="{y}" r="15" fill="#FFFFFF" stroke="{STONE}" stroke-width="2"/>{theirs}</g>'
-            return f'<g{group}><circle cx="{x}" cy="{y}" r="15" fill="{colour}" stroke="{SURFACE}" stroke-width="2"/>{face}</g>'
-
-        coins.append(f'<g class="r{i}">{coin(cx, cy - r, f" class={chr(34)}u{i}{chr(34)}")}</g>')
+        coins.append(f'<g class="r{i}">{coin(name, cx, cy - r, f" class={chr(34)}u{i}{chr(34)}", r=13)}</g>')
         y = 146 + i * 76
-        table.append(coin(400, y + 2))
+        table.append(coin(name, 400, y + 2))
         table.append(f'<text x="428" y="{y}" font-size="20" fill="{INK}" font-weight="600">{name}</text>')
         table.append(
             f'<text x="428" y="{y + 23}" font-size="17" fill="{MUTED}">{rates[name]:,} a second · {duration(seconds * 1e9)} a lap</text>'
@@ -197,23 +201,21 @@ def kill(report, moving):
     left, width = 28, W - 56
     c = Picture(
         400,
-        "Killed after ten million payments",
-        "The wait until each engine answers again" + (", in real time." if moving else "."),
-        "Killed after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, 2,197 of them after {duration(back)}." for name, one, back in field),
+        "Recovery after ten million payments",
+        "From a kill to the next answer" + (", in real time." if moving else "."),
+        "Recovery after ten million payments. " + " ".join(f"{name}: one balance after {duration(one)}, 2,197 of them after {duration(back)}." for name, one, back in field),
     )
     rules = []
     for i, (name, one, back) in enumerate(field):
-        y, long = 122 + i * 74, max(width * back / longest, 3)
+        y, long = 120 + i * 74, max(width * back / longest, 3)
         colour = COPPER if name == ours else STONE
-        theirs = mark(name, left, y - 19, 24)
-        if theirs:
-            c.add(theirs)
-        c.text(left + (33 if theirs else 0), y, name, size=21, fill=INK, weight=600)
+        c.add(coin(name, left + 15, y - 7))
+        c.text(left + 41, y, name, size=20, fill=INK, weight=600)
         # An engine that is back all at once has one figure, not two.
         waits = f"one balance {duration(one)}, 2,197 of them {duration(back)}" if back > one * 1.1 else f"any balance {duration(back)}"
-        c.text(W - left, y, waits, size=19, fill=INK if name == ours else MUTED, anchor="end", weight=600 if name == ours else 400)
-        c.add(f'<rect x="{left}" y="{y + 12}" width="{width}" height="16" rx="3" fill="{GRID}"/>')
-        c.add(f'<rect class="b{i}" x="{left}" y="{y + 12}" width="{long:.1f}" height="16" rx="{min(3, long / 2):.1f}" fill="{colour}"/>')
+        c.text(W - left, y, waits, size=16.5, fill=INK if name == ours else MUTED, anchor="end", weight=600 if name == ours else 400)
+        c.add(f'<rect x="{left}" y="{y + 14}" width="{width}" height="16" rx="3" fill="{GRID}"/>')
+        c.add(f'<rect class="b{i}" x="{left}" y="{y + 14}" width="{long:.1f}" height="16" rx="{min(3, long / 2):.1f}" fill="{colour}"/>')
         rules.append(
             f"@keyframes w{i}{{from{{transform:scaleX(0)}}{100 * back / turn:.3f}%,to{{transform:scaleX(1)}}}}"
             f".b{i}{{transform-origin:{left}px 0;animation:w{i} {turn / 1e9:.2f}s linear infinite}}"

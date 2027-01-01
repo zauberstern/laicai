@@ -1,21 +1,15 @@
-//! laicai in front of somebody else's MCP server.
+//! laicai in front of somebody else's MCP server, which can rewrite tomorrow
+//! what a model reads and tends to obey. Three promises:
 //!
-//! A tool's description is text a model reads and tends to obey, and the
-//! server that wrote it can rewrite it tomorrow. The proxy stands between
-//! an agent and such a server and makes three promises about it:
-//!
-//! 1. **The agent is shown only definitions an operator has pinned.** A
-//!    tool that is new, or whose name, description or schema differs by a
-//!    byte from what was approved, is not listed and cannot be called.
-//!    The change is written to the log, where a person will find it.
+//! 1. **The agent is shown only definitions an operator has pinned.** A tool
+//!    that differs by a byte from what was approved is not listed and cannot
+//!    be called, and the change is logged.
 //! 2. **Every answer is on a signed log before the agent has it,** with a
-//!    receipt, as laicai's own answers are.
-//! 3. **Nothing marked sensitive passes.** The same scrubber reads the
-//!    final bytes of every answer, and an error is an answer.
+//!    receipt.
+//! 3. **Nothing marked sensitive passes,** in an answer or an error.
 //!
-//! It does not judge what an approved tool says in its answers. That text
-//! is as trustworthy as the server that wrote it. Prompts and resources
-//! are not passed on at all.
+//! What an approved tool says is as trustworthy as its server. Prompts and
+//! resources are not passed on at all.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
@@ -55,13 +49,12 @@ pub fn pin(definition: &Value) -> Digest {
 }
 
 /// Asks `upstream` for its tools and returns a pin for each, by name. An
-/// operator reads the definitions, and keeps the pins of those they
-/// approve.
+/// operator keeps the pins of those they approve.
 ///
 /// # Errors
 ///
-/// The upstream failed, or lists one name twice: a pin could then mean
-/// either definition.
+/// The upstream failed, or lists one name twice: a pin could then mean either
+/// definition.
 pub fn survey(upstream: &mut impl Upstream) -> io::Result<BTreeMap<String, Digest>> {
     let mut pins = BTreeMap::new();
     for tool in offered(upstream, &mut 0)? {
@@ -163,6 +156,8 @@ pub struct Proxy<U> {
     scrubber: Scrubber,
     log: Log,
     archive: Vec<u8>,
+    /// Whether something was logged since the last signed head.
+    unsigned: bool,
     now: u64,
     asked: u64,
 }
@@ -184,6 +179,7 @@ impl<U: Upstream> Proxy<U> {
             scrubber: Scrubber::new(sensitive),
             log: Log::new(Notary::from_seed(notary)),
             archive: Vec::new(),
+            unsigned: false,
             now: 0,
             asked: 0,
         }
@@ -215,8 +211,11 @@ impl<U: Upstream> Proxy<U> {
         self.now = self.now.max(now);
     }
 
-    /// What the log has gained since this was last called.
+    /// What the log has gained since this was last called, up to a signed head.
     pub fn take_archive(&mut self) -> Vec<u8> {
+        if self.unsigned {
+            self.sign();
+        }
         std::mem::take(&mut self.archive)
     }
 
@@ -363,7 +362,6 @@ impl<U: Upstream> Proxy<U> {
         self.note(&json!({
             "event": event, "agent": self.agent, "tool": tool, "at": self.now,
         }));
-        self.sign();
     }
 
     fn note(&mut self, event: &Value) {
@@ -372,11 +370,13 @@ impl<U: Upstream> Proxy<U> {
     }
 
     fn append(&mut self, key: Digest, payload: &[u8]) -> u64 {
+        self.unsigned = true;
         archive::write_entry(&mut self.archive, &key, payload);
         self.log.append(key, payload)
     }
 
     fn sign(&mut self) {
+        self.unsigned = false;
         archive::write_head(&mut self.archive, &self.log.sign(self.now));
     }
 }

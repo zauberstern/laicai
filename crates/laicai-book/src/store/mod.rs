@@ -1,39 +1,32 @@
-//! Settled history, on the disk.
+//! Settled history on the disk: a log-structured merge tree (O'Neil et al.,
+//! 1996) in which nothing depends on a clock or on chance.
 //!
-//! The book in memory is small and changes; what is settled is large and
-//! does not. This is the second half. It is a log-structured merge tree
-//! (O'Neil et al., 1996) with nothing in it that depends on a clock or on
-//! chance.
+//! **Runs.** After a fixed number of transfers what has settled becomes three
+//! sorted runs: transfers, movements, and the accounts that changed. Eight
+//! runs of one level merge into one of the next.
 //!
-//! **Runs.** After a fixed number of transfers the book lets go of what has
-//! settled, and that becomes sorted runs: one of transfers, one of movements
-//! and one of the accounts that changed. Eight runs of one level are
-//! merged into one of the next. So a transfer is written once a level, and
-//! the number of levels grows with the logarithm of history.
+//! **No pauses.** A thread writes a run while transfers come in, and it takes
+//! its place after a fixed number of them. So what is in which run follows
+//! from the commands alone, and only a disk that cannot keep up makes anybody
+//! wait. Then everybody waits a little, and not one batch for all of it.
 //!
-//! **No pauses.** A run is written while transfers come in, by a thread of
-//! its own, and takes its place after a fixed number of them, by when it has
-//! long been done. So what is in which run is a function of the commands
-//! alone, and only a disk that cannot keep up makes anybody wait.
-//!
-//! **Checkpoints.** Each time the book's latest stretch is on the disk, a
-//! checkpoint names all runs and the place in the journal they reach. A
-//! restart reads the accounts from the runs and replays the journal from
-//! there. It is written first and named second, so that its digest can go on
-//! the record in between, and a restart need trust no other. The journal stays the truth: a directory lost or damaged can be
-//! moved away, and the next start builds another.
+//! **Checkpoints.** A checkpoint names all runs and the place in the journal
+//! they reach; a restart replays the journal from there. It is written first
+//! and named second, so that its digest can go on the signed record in
+//! between. The journal stays the truth: this directory can be lost and built
+//! again.
 
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
+use laicai_core::share::cores;
 use laicai_core::{Digest, TransferId};
 
 use crate::book::{Book, Held};
 use crate::journal::Mark;
 use crate::model::{Account, Transfer};
 use crate::stretch::Settled;
-use crate::table::cores;
 use cache::Cache;
 use checkpoint::{Begin, Checkpoint};
 use disk::Disk;
@@ -114,46 +107,95 @@ impl Default for Sizes {
 }
 
 /// Rows an unfinished run gets for each transfer that comes in, if it has no
-/// thread. A transfer is at most five rows (itself, a movement and an
-/// account on either side), and a run has as many transfers' time as
-/// it holds.
+/// thread. A transfer is at most five: itself, and a movement and an account
+/// on either side.
 const ROWS_EACH: u64 = 6;
+
+/// Rows a thread writes before it says how far it has got.
+const PIECE: u64 = 4 << 10;
+
+/// How far it may fall behind before anybody waits for it: by the last
+/// transfers to come in, and by one part in so many of its work.
+const LAG: u64 = 8;
 
 /// A run being written, and when it has to be done.
 struct Underway {
     by: Worker,
     /// Transfers still to come in before then.
     due: u64,
+    /// What that was at first.
+    given: u64,
 }
 
 enum Worker {
     Here(Box<Job>),
-    Thread(JoinHandle<Result<Run, StoreError>>),
+    Thread(JoinHandle<Result<Run, StoreError>>, Arc<Progress>),
+}
+
+/// How far a thread has got with its run, as the transfers by which it had to.
+#[derive(Default)]
+struct Progress {
+    by: Mutex<u64>,
+    moved: Condvar,
+}
+
+impl Progress {
+    fn is_at(&self, transfers: u64) {
+        *self.by.lock().unwrap_or_else(PoisonError::into_inner) = transfers;
+        self.moved.notify_one();
+    }
+
+    fn wait_for(&self, transfers: u64) {
+        let by = self.by.lock().unwrap_or_else(PoisonError::into_inner);
+        drop(self.moved.wait_while(by, |by| *by < transfers));
+    }
+}
+
+/// Lets go whoever waits for a thread that ends, however it ends.
+struct Ends(Arc<Progress>);
+
+impl Drop for Ends {
+    fn drop(&mut self) {
+        self.0.is_at(u64::MAX);
+    }
 }
 
 impl Underway {
     fn start(mut job: Job, due: usize, threads: bool, disk: &Arc<dyn Disk>) -> Underway {
+        let due = due as u64;
         let by = if threads {
-            let disk = disk.clone();
-            Worker::Thread(std::thread::spawn(move || {
-                job.step(u64::MAX, &*disk)?;
+            let (disk, progress) = (disk.clone(), Arc::new(Progress::default()));
+            let ends = Ends(progress.clone());
+            let work = move || {
+                while !job.step(PIECE, &*disk)? {
+                    ends.0.is_at(job.read(due));
+                }
                 job.finish(&*disk)
-            }))
+            };
+            Worker::Thread(std::thread::spawn(work), progress)
         } else {
             Worker::Here(Box::new(job))
         };
         Underway {
             by,
-            due: due as u64,
+            due,
+            given: due,
         }
     }
 
     /// Counts `transfers` more, and does their share of the work if nobody
-    /// else is doing it. True once the run is due.
+    /// else is doing it. True once the run is due. A thread that has fallen
+    /// behind is waited for a little each time and not all at the end.
     fn advance(&mut self, transfers: u64, disk: &dyn Disk) -> Result<bool, StoreError> {
+        let before = self.given - self.due;
         self.due = self.due.saturating_sub(transfers);
-        if let Worker::Here(job) = &mut self.by {
-            job.step(transfers.saturating_mul(ROWS_EACH), disk)?;
+        match &mut self.by {
+            Worker::Here(job) => {
+                job.step(transfers.saturating_mul(ROWS_EACH), disk)?;
+            }
+            Worker::Thread(_, progress) => {
+                progress.wait_for(before.saturating_sub(self.given / LAG));
+            }
         }
         Ok(self.due == 0)
     }
@@ -165,7 +207,7 @@ impl Underway {
                 job.step(u64::MAX, disk)?;
                 job.finish(disk)
             }
-            Worker::Thread(thread) => thread.join().map_err(|_| StoreError::Poisoned)?,
+            Worker::Thread(thread, _) => thread.join().map_err(|_| StoreError::Poisoned)?,
         }
     }
 }
@@ -321,11 +363,10 @@ impl Store {
                 digest,
             });
         }
-        // What the checkpoint does not name was being written when the
-        // machine died, or was about to be removed. Runs of an earlier format
-        // are still named by theirs. Should the journal turn out not to be
-        // readable, the laicai that wrote them can go on from there, so they
-        // stay until a checkpoint takes the place of that one.
+        // What the checkpoint does not name was half written or about to go.
+        // Runs of an earlier format stay until a new checkpoint replaces
+        // theirs: if the journal cannot be read, the laicai that wrote them
+        // can still go on.
         let mut spent = Vec::new();
         for file in disk.names()? {
             if outdated && let Some(id) = run::number(&file) {
@@ -391,12 +432,13 @@ impl Store {
 
     /// Does the share of work that `transfers` more of them bring with them.
     /// `mark` is where the journal is, and it and all it holds are durable:
-    /// a checkpoint must never know more than the journal.
+    /// a checkpoint must never know more than the journal. Without one, what
+    /// is under way goes on and no stretch ends.
     pub(crate) fn settle(
         &mut self,
         book: &mut Book,
         transfers: u64,
-        mark: Mark,
+        mark: Option<Mark>,
     ) -> Result<(), StoreError> {
         if self.poisoned {
             return Err(StoreError::Poisoned);
@@ -406,7 +448,9 @@ impl Store {
         self.advance_flush(book, transfers)?;
         self.advance_merges(transfers)?;
         self.condense(transfers)?;
-        if self.is_full(book) && self.unpublished.is_none() {
+        if let Some(mark) = mark
+            && self.ends_next(book)
+        {
             // Only a batch larger than a stretch finds the last one still
             // on its way.
             self.advance_flush(book, u64::MAX)?;
@@ -427,6 +471,11 @@ impl Store {
 
     fn start(&self, job: Job, due: usize) -> Underway {
         Underway::start(job, due, self.sizes.threads, &self.disk)
+    }
+
+    /// Whether a stretch ends as soon as there is a mark for it.
+    pub(crate) fn ends_next(&self, book: &Book) -> bool {
+        self.is_full(book) && self.unpublished.is_none()
     }
 
     fn is_full(&self, book: &Book) -> bool {
@@ -561,11 +610,9 @@ impl Store {
         Ok(())
     }
 
-    /// Makes one run of the last few that hold accounts whenever those after
-    /// the first of them have as many rows as it does. Each run then has
-    /// more rows than all after it together, so there are few of them, and
-    /// what a restart reads is in proportion to the accounts there are and
-    /// not to how often they changed.
+    /// Merges the last few runs of accounts whenever those after the first of
+    /// them have as many rows as it. So there are few, and what a restart
+    /// reads grows with the accounts and not with how often they changed.
     fn condense(&mut self, transfers: u64) -> Result<(), StoreError> {
         if self.condensing.is_none() {
             let rows = |run: &Run| run.accounts.rows;
@@ -697,7 +744,7 @@ impl Drop for Store {
         let accounts = self.condensing.take().map(|(_, run)| run);
         let merges = self.history.iter_mut().flat_map(|l| l.merges.drain(..));
         for run in merges.flatten().chain(flush).chain(accounts) {
-            if let Worker::Thread(thread) = run.by {
+            if let Worker::Thread(thread, _) = run.by {
                 drop(thread.join());
             }
         }
@@ -783,4 +830,121 @@ pub(crate) fn named(transfers: &[Transfer]) -> impl Iterator<Item = TransferId> 
         .iter()
         .flat_map(|t| [Some(t.id), t.pending_id])
         .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use laicai_core::{AccountId, CellId, Currency};
+
+    use super::disk::MemDisk;
+    use super::*;
+    use crate::{Command, Ledger, code};
+
+    /// Transfers in the stretch below, and in each batch that comes after it.
+    const STRETCH: u64 = 24_000;
+    const BATCH: u64 = STRETCH / 8;
+
+    /// A disk that takes its time, or takes nothing.
+    struct Slow(MemDisk, bool);
+
+    impl Disk for Slow {
+        fn append(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+            std::thread::sleep(Duration::from_millis(3));
+            if self.1 {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
+            self.0.append(name, bytes)
+        }
+        fn sync(&self, name: &str) -> io::Result<()> {
+            self.0.sync(name)
+        }
+        fn read(&self, name: &str, at: u64, into: &mut [u8]) -> io::Result<()> {
+            self.0.read(name, at, into)
+        }
+        fn len(&self, name: &str) -> io::Result<Option<u64>> {
+            self.0.len(name)
+        }
+        fn names(&self) -> io::Result<Vec<String>> {
+            self.0.names()
+        }
+        fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+            self.0.rename(from, to)
+        }
+        fn remove(&self, name: &str) -> io::Result<()> {
+            self.0.remove(name)
+        }
+    }
+
+    /// Writes the movements of a stretch.
+    fn job() -> Job {
+        let eur = Ledger::currency(Currency::EUR);
+        let account = |n| Account::new(AccountId(n), CellId(1), eur, code::CASH);
+        let transfer = |n: u64| {
+            let id = TransferId(u128::from(n) + 1);
+            // Amounts of all sizes, or they would fit in one page.
+            let amount = u128::from(n.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 8) + 1;
+            Transfer::new(id, AccountId(1), AccountId(2), amount, eur, 20_261_220)
+        };
+        let mut book = Book::default();
+        book.track();
+        let accounts = vec![account(1), account(2)];
+        book.execute(&Command::CreateAccounts { now: 1, accounts });
+        for batch in 0..8 {
+            let these = batch * BATCH..(batch + 1) * BATCH;
+            let transfers = these.map(transfer).collect();
+            let now = book.clock();
+            let reply = book.execute(&Command::CreateTransfers { now, transfers });
+            assert_eq!(reply.transfer_errors.len(), 0);
+        }
+        book.freeze();
+        let stretch = book.frozen().unwrap().segment.clone();
+        Job::frozen(1, stretch, Table::Movements)
+    }
+
+    fn writing(disk: &Arc<dyn Disk>) -> Underway {
+        Underway::start(job(), usize::try_from(STRETCH).unwrap(), true, disk)
+    }
+
+    #[test]
+    fn every_batch_waits_for_its_share_of_a_run() {
+        let disk: Arc<dyn Disk> = Arc::new(Slow(MemDisk::default(), false));
+        let mut run = writing(&disk);
+        for batch in 0..8 {
+            let due = run.advance(BATCH, &*disk).unwrap();
+            assert_eq!(due, batch == 7);
+            let Worker::Thread(_, progress) = &run.by else {
+                panic!("it was given a thread");
+            };
+            let by = *progress.by.lock().unwrap();
+            let least = (batch * BATCH).saturating_sub(STRETCH / LAG);
+            assert!(by >= least, "batch {batch}: at {by}, not {least}");
+        }
+        let run = run.wait(&*disk).unwrap();
+        assert_eq!(run.movements.rows, 2 * STRETCH);
+    }
+
+    #[test]
+    fn nobody_waits_for_a_thread_whose_disk_is_full() {
+        let disk: Arc<dyn Disk> = Arc::new(Slow(MemDisk::default(), true));
+        let mut run = writing(&disk);
+        while !run.advance(BATCH, &*disk).unwrap() {}
+        assert!(matches!(run.wait(&*disk), Err(StoreError::Io(_))));
+    }
+
+    #[test]
+    fn a_job_has_read_all_its_rows_when_it_is_done_and_never_goes_back() {
+        let disk: Arc<dyn Disk> = Arc::new(MemDisk::default());
+        let run = writing(&disk).wait(&*disk).unwrap();
+        let merge = Job::merge(2, vec![run.clone(), run], Table::Movements);
+        for mut job in [job(), merge] {
+            let mut last = 0;
+            while !job.step(PIECE, &*disk).unwrap() {
+                assert!(job.read(1_000) > last, "{last}");
+                last = job.read(1_000);
+            }
+            assert_eq!(job.read(1_000), 1_000);
+        }
+    }
 }

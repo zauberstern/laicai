@@ -14,8 +14,11 @@ laicai-core = { path = "../../crates/laicai-core" }
 laicai-market = { path = "../../crates/laicai-market" }
 lobster = "=0.7.0"
 orderbook-rs = "=0.16.1"
+matchcore = "=0.4.1"
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
 overflow-checks = true
+# An engine that stops has to stop the race, not leave the clock waiting.
+panic = "abort"

@@ -1,7 +1,5 @@
-//! Another vendor's MCP server, run as a child process.
-//!
-//! It is spoken to over its stdin and stdout, the way an MCP client would
-//! run it, and it is a stranger: it may say too much, or nothing.
+//! Another vendor's MCP server, run as a child process and spoken to over its
+//! stdin and stdout. It is a stranger: it may say too much, or nothing.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::process::CommandExt;

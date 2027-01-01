@@ -1,8 +1,5 @@
-//! The files settled history lives in.
-//!
-//! The store asks little of a file system: add to the end of a file, read
-//! from the middle of one, make its bytes durable, and put one name in the
-//! place of another. Nothing is ever written over.
+//! The files settled history lives in. They are appended to, read, synced and
+//! renamed, and never written over.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -13,12 +10,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::journal::{open_appendable, sync_dir};
 
-/// A directory of files that only grow.
-///
-/// Until [`Disk::sync`] returns, a crash may keep any beginning of what was
-/// appended to a file since the last one.
-///
-/// Runs are written by several threads at once, each to a file of its own.
+/// A directory of files that only grow. Until [`Disk::sync`] returns, a crash
+/// may keep any beginning of what was appended since the last one. Several
+/// threads write at once, each a file of its own.
 pub trait Disk: Send + Sync {
     /// Adds bytes to the end of a file, creating it if need be.
     fn append(&self, name: &str, bytes: &[u8]) -> io::Result<()>;

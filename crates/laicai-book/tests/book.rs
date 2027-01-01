@@ -1,8 +1,11 @@
 //! Behaviour of the book, one promise per test.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use laicai_book::{
     Account, Book, Command, DurableBook, Journal, JournalError, Ledger, MemStorage, PendingState,
-    Storage, Transfer, TransferError, code,
+    Reply, Storage, Transfer, TransferError, code,
 };
 use laicai_core::{AccountId, CellId, Currency, TransferId};
 
@@ -323,6 +326,41 @@ fn a_failed_sync_poisons_the_journal() {
     );
 }
 
+#[test]
+fn a_book_let_run_ahead_catches_up_in_one_batch_and_in_sequence() {
+    let open = |now: u64| Command::CreateAccounts {
+        now,
+        accounts: vec![acct(u128::from(now), ADLER, EUR)],
+    };
+    let (mut d, _) = DurableBook::open(MemStorage::default()).unwrap();
+    d.submit(&open(1)).unwrap();
+    let synced = d.journal_mut().storage().bytes.len();
+    for now in 2..=5 {
+        assert_eq!(d.submit_ahead(&open(now)), Reply::default());
+    }
+    assert_eq!(d.ahead(), 4);
+    assert!(d.book().account(AccountId(5)).is_some());
+    assert_eq!(d.journal_mut().storage().bytes.len(), synced);
+    // What comes the ordinary way does not overtake the others.
+    d.submit(&open(6)).unwrap();
+    assert_eq!(d.ahead(), 0);
+    d.catch_up().unwrap();
+    let bytes = d.journal_mut().storage().bytes.clone();
+    let (_, found) = Journal::open(MemStorage {
+        bytes: bytes.clone(),
+    })
+    .unwrap();
+    assert_eq!(found.commands, (1..=6).map(open).collect::<Vec<_>>());
+    assert_eq!(found.ends.len(), 3);
+    // Cut anywhere in the shared batch, none of it is there.
+    let end = usize::try_from(found.ends[1].offset).unwrap();
+    for cut in synced..end {
+        let bytes = bytes[..cut].to_vec();
+        let (_, found) = Journal::open(MemStorage { bytes }).unwrap();
+        assert_eq!(found.commands.len(), 1, "{cut}");
+    }
+}
+
 /// `t` as the post (or void) of reservation `pending`.
 fn settling(mut t: Transfer, pending: u128, post: bool) -> Transfer {
     t.flags.post_pending = post;
@@ -449,6 +487,52 @@ fn the_audit_can_add_up_a_ledger_larger_than_any_one_account() {
     assert_eq!(post(&mut b, vec![t(1, 2, 3, most)]), []);
     assert_eq!(post(&mut b, vec![t(2, 3, 1, most)]), []);
     assert_eq!(post(&mut b, vec![t(3, 1, 2, most)]), []);
+}
+
+#[test]
+fn what_a_batch_wrote_is_shown_before_the_disk_is_waited_for() {
+    // It reads the file as somebody else would, and says when it was synced.
+    struct Watched(MemStorage, Rc<RefCell<Vec<&'static str>>>);
+    impl Storage for Watched {
+        fn append(&mut self, b: &[u8]) -> std::io::Result<()> {
+            self.1.borrow_mut().push("written");
+            self.0.append(b)
+        }
+        fn sync(&mut self) -> std::io::Result<()> {
+            self.1.borrow_mut().push("synced");
+            self.0.sync()
+        }
+        fn read_from(&mut self, _: u64) -> std::io::Result<Vec<u8>> {
+            self.0.read_all()
+        }
+        fn truncate(&mut self, len: u64) -> std::io::Result<()> {
+            self.0.truncate(len)
+        }
+    }
+    let command = Command::CreateAccounts {
+        now: 1,
+        accounts: vec![acct(1, ADLER, EUR)],
+    };
+    let seen = Rc::default();
+    let watched = Watched(MemStorage::default(), Rc::clone(&seen));
+    let (mut journal, _) = Journal::open(watched).unwrap();
+    seen.borrow_mut().clear();
+    let mut shown = Vec::new();
+    let show = |bytes: &[u8]| {
+        seen.borrow_mut().push("shown");
+        shown.extend_from_slice(bytes);
+    };
+    journal.append_showing(&[command], show).unwrap();
+    assert_eq!(*seen.borrow(), ["written", "shown", "synced"]);
+    let bytes = &journal.storage().0.bytes;
+    assert!(!shown.is_empty() && bytes.ends_with(&shown));
+
+    // Nothing written is nothing to wait for, and is said as well.
+    let mut told = None;
+    journal
+        .append_showing(&[], |b| told = Some(b.len()))
+        .unwrap();
+    assert_eq!(told, Some(0));
 }
 
 #[test]

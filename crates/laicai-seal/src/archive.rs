@@ -1,30 +1,29 @@
-//! The archive: the log's entries and heads on disk, for auditors.
+//! The archive: the log's entries and signed heads on disk, for auditors.
+//! Replaying it recomputes each root and checks each signature, so an edited,
+//! dropped or reordered byte shows as a head that no longer matches.
 //!
-//! The log proper keeps hashes. The archive keeps the bytes, in the order
-//! they were logged, with every signed head written where it was taken. An
-//! auditor replays the archive, recomputes each root, and checks each
-//! signature; any edited, dropped or reordered byte surfaces as a head that
-//! no longer matches. `laicai verify-log` is exactly this function.
+//! ```text
+//! frame: tag u8 | len u32 LE | body
+//! entry: key [32] | payload
+//! head:  size u64 | root | fresh | issued_at u64 | sig
+//! ```
 //!
-//! Frame: `tag: u8 | len: u32 LE | body`. Entry body: `key: [u8; 32] |
-//! payload`. Head body: `size: u64 | root | fresh | issued_at: u64 | sig`.
-//! A head's tag says how its `fresh` root was computed: 4 for the trie in
-//! use now, 2 for the sorted list the first archives were written with.
+//! A head's tag says how its `fresh` root was computed: 4 for today's trie, 2
+//! for the sorted list of the first archives.
 //!
-//! Most of what an audit costs is the signatures. A notary going over its
-//! own archive again, at every restart, need not check those it has checked
-//! or made itself, as long as it can tell that they are the same bytes. So
-//! it may log a [`Stretch`]: how long its archive was, and the digest of
-//! all of it. See [`crate::Log::resume_vouched`]. An auditor does not take
-//! the notary's word for anything, and [`audit`] checks every head.
+//! Signatures cost the most, so a notary may log a [`Stretch`], how long its
+//! archive was and its digest, and at a restart skip what it has vouched for
+//! ([`crate::Log::resume_vouched`]). An auditor believes no such word:
+//! [`audit`] checks every head.
 
 use ed25519_dalek::VerifyingKey;
+use laicai_core::share::{cores, shared};
 use laicai_core::{Digest, Domain};
 
 use crate::fresh::Freshness;
 use crate::head::{SignedHead, TreeHead};
 use crate::log::leaf;
-use crate::shared;
+use crate::on_every_core;
 use crate::tree::Tree;
 
 // No tag is one flipped bit away from another. The two roots of a log with a
@@ -40,6 +39,11 @@ const HEAD_FRAME: usize = 5 + HEAD_LEN as usize;
 const FIRST: u32 = 1 << 26;
 /// More zeros than a signature ends in by itself.
 const UNFILLED: usize = 8;
+/// What a disk writes whole or not at all.
+const SECTOR: usize = 512;
+/// The least of a sector that says it is missing. One flipped bit can make a
+/// byte of a frame zero, and three of them at best by a rare chance.
+const MISSED: usize = 3;
 
 /// Appends an entry frame to `out`.
 pub fn write_entry(out: &mut Vec<u8>, key: &Digest, payload: &[u8]) {
@@ -60,6 +64,14 @@ pub fn write_head(out: &mut Vec<u8>, head: &SignedHead) {
     out.extend_from_slice(&h.fresh.0);
     out.extend_from_slice(&h.issued_at.to_le_bytes());
     out.extend_from_slice(&head.signature);
+}
+
+/// The entry a notary logs right before and right after a head that does not
+/// end what it writes at once, so that [`recover`] knows it from one that
+/// does. The key is a hash that no question has.
+#[must_use]
+pub fn more() -> (Digest, &'static [u8]) {
+    (Domain::Archive.hash(b"more"), br#"{"event":"more"}"#)
 }
 
 /// The beginning of an archive: how much of it, and the digest of that.
@@ -236,7 +248,8 @@ fn frames_from(
 }
 
 /// Whether `bytes` can be an archive: one with a signed head, or as much of
-/// a first entry as a crash left. Anything else is some other file. Ask
+/// the first flush as a crash left, which has a whole entry or the beginning
+/// of a head in it, or is no more than a part of its first entry. Anything else is some other file. Ask
 /// before cutting back to [`signed_prefix`], which would leave none of it.
 #[must_use]
 pub fn begins(bytes: &[u8]) -> bool {
@@ -245,10 +258,14 @@ pub fn begins(bytes: &[u8]) -> bool {
     }
     let mut at = 0;
     while at < bytes.len() {
-        match frame(bytes, at) {
-            Ok((_, next)) => at = next,
-            Err(_) => return torn(&bytes[at..]),
-        }
+        let Ok((_, next)) = frame(bytes, at) else {
+            let mut head = vec![HEAD];
+            head.extend(HEAD_LEN.to_le_bytes());
+            let holed = sector_missing(bytes, at, bytes.len());
+            return torn(&bytes[at..])
+                || holed && (at > 0 || bytes.windows(head.len()).any(|at| at == head));
+        };
+        at = next;
     }
     true
 }
@@ -271,14 +288,9 @@ fn torn(rest: &[u8]) -> bool {
     }
 }
 
-/// How many leading bytes of `bytes` end in a complete head frame.
-///
-/// A gateway writes an entry and its head, flushes both, and only then
-/// answers. If it dies in between, the archive ends in a torn frame or in
-/// entries no head covers, and nobody was ever told about them. Cutting the
-/// archive back to this length before resuming loses nothing that was
-/// promised. Damage *before* the last head is not a torn tail and is not
-/// forgiven: the audit still has to pass on what remains.
+/// How many leading bytes of `bytes` end in a complete head frame. What a
+/// crash leaves after the last head was never answered for, so it may be cut
+/// off. Damage before it is not forgiven: the audit still has to pass.
 #[must_use]
 pub fn signed_prefix(bytes: &[u8]) -> usize {
     let mut end = 0;
@@ -295,41 +307,109 @@ pub fn signed_prefix(bytes: &[u8]) -> usize {
     end
 }
 
-/// [`signed_prefix`], for a caller about to cut off the rest: checks first
-/// that the rest is what a crash leaves.
-///
-/// A crash leaves the beginning of a write, perhaps with blocks after it
-/// that were never filled and read as zeros. A whole head the notary signed,
-/// sitting where the frames can no longer be followed, is something else: it
-/// was written, so its answer may have been given, and a byte before it has
-/// changed since.
+/// Whether a disk that was putting down `from..to` when the power went left
+/// out a sector of it: that reads as zeros, or as what stood there before.
+fn sector_missing(bytes: &[u8], from: usize, to: usize) -> bool {
+    (from / SECTOR..to.div_ceil(SECTOR)).any(|sector| {
+        let part = &bytes[(sector * SECTOR).max(from)..((sector + 1) * SECTOR).min(to)];
+        part.len() >= MISSED && part.iter().all(|b| *b == 0)
+    })
+}
+
+/// Where the sector ends in which `at` is the end of something, or the file.
+fn whole_sector(bytes: &[u8], at: usize) -> usize {
+    at.next_multiple_of(SECTOR).min(bytes.len())
+}
+
+/// Whether the head at `at` stands in the middle of a flush: [`more`] follows
+/// it. Where that is in a sector that is missing, or was not written to its
+/// end, the one before the head tells. No sector has room for a head and for
+/// neither of them.
+fn midway(bytes: &[u8], at: usize) -> bool {
+    let (key, payload) = more();
+    let mut more = Vec::new();
+    write_entry(&mut more, &key, payload);
+    let after = at + HEAD_FRAME;
+    let there = &bytes[after..bytes.len().min(after + more.len())];
+    let sectors = whole_sector(bytes, after + more.len());
+    // The first bytes of any entry are the same, those of a key are not.
+    let begun = more.starts_with(there);
+    begun && there.len() > 12
+        || bytes[..at].ends_with(&more) && (begun || sector_missing(bytes, after, sectors))
+}
+
+/// [`signed_prefix`], less what a crash left of the last flush: some of the
+/// sectors it was written in, in any order, perhaps with room after it that
+/// was never filled. Nobody was answered before all of it was on the disk. If
+/// the signed head that ends a flush stands after the point where frames can
+/// be followed, and no sector is missing before it or more was written after
+/// it, that is something else: its answer may have been given.
 ///
 /// # Errors
 ///
 /// [`AuditError::Malformed`] at the first byte that cannot be followed.
 pub fn recover(bytes: &[u8], notary: &VerifyingKey) -> Result<usize, AuditError> {
-    let mut end = signed_prefix(bytes);
-    let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
-    if zeros >= UNFILLED
-        && let Some(last) = end.checked_sub(HEAD_FRAME)
-        && let Ok((Frame::Head { head, .. }, _)) = frame(bytes, last)
-        && !head.verify(notary)
+    let mut heads: Vec<usize> = frames(bytes)
+        .map_while(Result::ok)
+        .filter_map(|(at, frame)| matches!(frame, Frame::Head { .. }).then_some(at))
+        .collect();
+    let after = |head: Option<&usize>| head.map_or(0, |at| at + HEAD_FRAME);
+    if let Some(&last) = heads.last()
+        && let Ok((Frame::Head { head, .. }, end)) = frame(bytes, last)
     {
+        let zeros = bytes.iter().rev().take_while(|b| **b == 0).count();
         // Framed like a head, and its signature never arrived.
-        end = signed_prefix(&bytes[..last]);
+        if (zeros >= UNFILLED || sector_missing(bytes, last, whole_sector(bytes, end)))
+            && !head.verify(notary)
+        {
+            heads.pop();
+        }
     }
+    // Where the last flush begins that has a head left.
+    let end = after(heads.last());
+    let ended = |at: &usize| *at + HEAD_FRAME < end && !midway(bytes, *at);
+    let flush = heads.iter().rposition(ended).map_or(0, |n| n + 1);
+    // Everything is framed and signed, and an answer never arrived. An answer
+    // can also have so many zeros in it, and then the heads fit.
+    if sector_missing(
+        bytes,
+        after(heads[..flush].last()),
+        whole_sector(bytes, end),
+    ) && let Err(AuditError::Mismatch { offset } | AuditError::BadSignature { offset }) =
+        audit(&bytes[..end], notary)
+        && let Some(first) = heads.iter().position(|at| *at == offset)
+        && first >= flush
+        && sector_missing(
+            bytes,
+            after(heads[..first].last()),
+            whole_sector(bytes, offset + HEAD_FRAME),
+        )
+    {
+        heads.truncate(first);
+    }
+    let end = after(heads.last());
     let tail = &bytes[end..];
-    let covered = match end.checked_sub(HEAD_FRAME).map(|at| frame(bytes, at)) {
+    let covered = match heads.last().map(|at| frame(bytes, *at)) {
         Some(Ok((Frame::Head { head, .. }, _))) => head.head.size,
         _ => 0,
     };
     let possible = covered..=covered.saturating_add(tail.len() as u64);
-    let whole = tail
-        .windows(HEAD_FRAME - 5)
-        .filter_map(parse_head)
-        .any(|head| possible.contains(&head.head.size) && head.verify(notary));
-    if whole {
-        return Err(AuditError::Malformed { offset: end });
+    let (header, body) = (5, HEAD_FRAME - 5);
+    let whole = (end..)
+        .zip(tail.windows(body))
+        .skip(header)
+        .filter(|(_, bytes)| {
+            parse_head(bytes)
+                .is_some_and(|head| possible.contains(&head.head.size) && head.verify(notary))
+        });
+    for (n, (at, _)) in whole.enumerate() {
+        // The length of a head has three zeros in it that are no hole.
+        let at = at - header;
+        let holed = n > 0 || sector_missing(bytes, end, at);
+        let last = || bytes[at + HEAD_FRAME..].iter().all(|b| *b == 0);
+        if !holed || !(midway(bytes, at) || last()) {
+            return Err(AuditError::Malformed { offset: end });
+        }
     }
     Ok(end)
 }
@@ -359,15 +439,10 @@ pub(crate) fn rebuild(bytes: &[u8], notary: &VerifyingKey) -> Result<Rebuilt, Au
     carry_on(Rebuilt::default(), bytes, 0, notary)
 }
 
-/// [`rebuild`], without looking again at the signatures and roots of a
-/// stretch the notary has vouched for since. `vouched` reads such a word
-/// off an entry.
-///
-/// Every byte is still accounted for. Those of the stretch are what the
-/// notary had when it vouched for them, or their digest differs. The word
-/// itself is in what comes after, and that is audited from its first byte.
-/// Whenever anything about this does not add up the whole archive is
-/// audited, so what is reported about a damaged one is what [`audit`] says.
+/// [`rebuild`], without checking again a stretch the notary has vouched for
+/// since; `vouched` reads such a word off an entry. The stretch's bytes have
+/// to match the digest, and the word itself stands in what is audited in
+/// full. If anything does not add up, the whole archive is audited.
 pub(crate) fn rebuild_vouched(
     bytes: &[u8],
     notary: &VerifyingKey,
@@ -420,7 +495,9 @@ pub(crate) fn rebuild_vouched(
                 heads: checked as u64,
                 last: Some(head),
             },
-            tree: Tree::of(shared(entries, |(_, key, payload)| leaf(key, payload))),
+            tree: Tree::of(on_every_core(entries, |(_, key, payload)| {
+                leaf(key, payload)
+            })),
             fresh: Freshness::of(&keys),
             keys,
         };
@@ -515,22 +592,9 @@ fn signed(heads: &[(usize, SignedHead)], notary: &VerifyingKey) -> Result<(), Au
             .find(|(_, head)| !head.verify(notary))
             .map(|(offset, _)| *offset)
     };
-    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let share = heads.len().div_ceil(cores).max(ALONE);
-    let first = if heads.len() <= share {
-        forged(heads)
-    } else {
-        std::thread::scope(|scope| {
-            let parts: Vec<_> = heads
-                .chunks(share)
-                .map(|part| scope.spawn(move || forged(part)))
-                .collect();
-            parts
-                .into_iter()
-                .filter_map(|part| part.join().expect("checking a signature does not panic"))
-                .min()
-        })
-    };
+    let share = heads.len().div_ceil(cores()).max(ALONE);
+    let found = shared(heads.chunks(share).collect(), cores(), forged);
+    let first = found.into_iter().flatten().min();
     first.map_or(Ok(()), |offset| Err(AuditError::BadSignature { offset }))
 }
 

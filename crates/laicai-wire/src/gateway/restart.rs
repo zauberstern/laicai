@@ -1,43 +1,47 @@
-//! Picking up where the last run stopped.
+//! Picking up where the last run stopped, from the journal, which is the
+//! book, and the archive, which is the log.
 //!
-//! Two files outlive the process: the journal, which is the book, and the
-//! archive, which is the log. Neither is enough for the review queue. The
-//! book knows what money is held and nothing of who asked for it; the log
-//! knows who asked and nothing of what has lapsed since. So a proposal is
-//! logged when it is reserved, with a digest of the legs it reserved, and
-//! on the way up the two are put together: what the book still holds and
-//! the log can explain waits for a person again, as it did before. What
-//! only the book knows is shown as well, and can only be let go.
+//! The book knows what money is held and not who asked for it; the log knows
+//! who asked and not what has lapsed since. A proposal is logged with a
+//! digest of the legs it reserved, so what the book still holds and the log
+//! can explain waits for a person again. What only the book knows is shown,
+//! and can only be let go.
 //!
-//! The journal also outlives the office file it was opened from. A client
-//! added to that file is opened in the book the next time it starts. A
-//! client whose opening changed is refused, because the journal has
-//! already said what they opened with and the book was built on it.
+//! A client added to the office file is opened in the book at the next start.
+//! One whose opening changed is refused: the book was built on it.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use laicai_book::{Account, Book, Command, Ledger, PagedBook, Transfer, code};
-use laicai_core::{AccountId, CellId, CustodianId, Digest, Domain, TransferId};
-use laicai_flow::Actor;
-use laicai_gate::{self as gate, Proposal, Reserved, Route, chart};
+use laicai_core::{AccountId, CellId, CustodianId, Digest, TransferId};
+use laicai_flow::{Actor, Influence};
+use laicai_gate as gate;
+use laicai_gate::{Proposal, Reserved, Route, chart};
 use laicai_seal::archive::{self, Frame};
 use serde_json::{Value, json};
 
+use super::Gateway;
 use super::inbox::Filings;
-use super::{Gateway, Held, Waiting};
+use super::log::event_key;
+use super::review::{Held, Waiting};
 use crate::World;
 
 /// The kind of log entry a reservation leaves.
 const PROPOSED: &[u8] = b"proposed";
 
+/// More handles than one answer can give out. An answer that gives any has
+/// an entry in the log, so a count of entries passes every handle given.
+const HANDLES_AN_ENTRY: u64 = 1 << 10;
+
 /// Transfers below this were made by an office opening. A proposal's
 /// carry its cell above this bit.
-const PROPOSALS_FROM: u128 = 1 << 80;
+pub(super) const PROPOSALS_FROM: u128 = 1 << 80;
 
 impl Gateway {
     /// Logs what was proposed, by whom, and a digest of what it reserved.
-    /// The head is signed with the answer that follows.
-    pub(super) fn log_proposal(&mut self, id: u64, reserved: &Reserved, brief: &Value) {
+    /// The head is signed with the answer that follows. Returns the entry
+    /// that what led to it began with.
+    pub(super) fn log_proposal(&mut self, id: u64, reserved: &Reserved, brief: &Value) -> u64 {
         let event = json!({
             "event": "proposed", "agent": self.session.grant.agent,
             "cell": self.session.grant.cell.0, "reservation": id,
@@ -45,7 +49,12 @@ impl Gateway {
             "legs": reserved.sealed().to_hex(), "at": self.now,
         });
         self.asked(self.session.grant.cell, id, brief);
-        self.note(self.session.grant.cell, PROPOSED, &event);
+        let proposal = reserved.proposal();
+        let whose = (self.session.grant.cell, id);
+        self.remember(whose, Some(&proposal.reading), proposal.at, brief);
+        let flow = self.flow.unwrap_or(self.log.len());
+        self.record(self.session.grant.cell, PROPOSED, event);
+        flow
     }
 
     /// Finds the proposals in an archive that has just been audited, and
@@ -63,8 +72,7 @@ impl Gateway {
             // that merely looks like a proposal is not taken for one.
             let ours = |event: &Value, kind: &[u8]| {
                 let cell = event["cell"].as_u64().and_then(|c| u32::try_from(c).ok())?;
-                let expected =
-                    Domain::Receipt.hash_parts(&[&cell.to_le_bytes(), kind, &index.to_le_bytes()]);
+                let expected = event_key(CellId(cell), kind, index, event["salt"].as_str());
                 (key == expected).then_some(CellId(cell))
             };
             // Only a question put to such a server has the number of a call.
@@ -74,7 +82,13 @@ impl Gateway {
                 && ours(&event, b"asked").is_some()
                 && let Some(agent) = event["agent"].as_str()
             {
-                self.told_outside.insert(agent.to_owned());
+                self.heard(agent, event["tool"].as_str().unwrap_or_default());
+            }
+            if memchr::memmem::find(payload, br#""event":"sent""#).is_some()
+                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && let Some(cell) = ours(&event, b"sent")
+            {
+                self.sent.recall(cell, &event);
             }
             if memchr::memmem::find(payload, br#""event":"received""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
@@ -98,12 +112,12 @@ impl Gateway {
             // later under the same number starts with nobody.
             if memchr::memmem::find(payload, br#""event":"decision""#).is_some()
                 && let Ok(event) = serde_json::from_slice::<Value>(payload)
-                && let Some(cell) = ours(&event, super::DECISION)
+                && let Some(cell) = ours(&event, super::review::DECISION)
                 && let Some(id) = event["reservation"].as_u64()
             {
                 match (event["decision"].as_str(), event["by"].as_str()) {
-                    (Some(super::FIRST_OF_TWO), Some(by)) => {
-                        let first = super::First {
+                    (Some(super::review::FIRST_OF_TWO), Some(by)) => {
+                        let first = super::review::First {
                             by: by.to_owned(),
                             saw: event.get("completes").cloned(),
                         };
@@ -117,7 +131,7 @@ impl Gateway {
             }
             // Cheaper than parsing every answer ever given.
             if memchr::memmem::find(payload, br#""event":"proposed""#).is_some()
-                && let Ok(event) = serde_json::from_slice::<Value>(payload)
+                && let Ok(mut event) = serde_json::from_slice::<Value>(payload)
                 && let Some(cell) = ours(&event, PROPOSED)
                 && let Some(id) = event["reservation"].as_u64()
             {
@@ -128,21 +142,34 @@ impl Gateway {
                     self.proposed_of(mark, id);
                 }
                 self.firsts.remove(&(cell, id));
+                doubt_an_older(&mut event);
+                name_who_was_heard(&mut event, &self.told_outside);
                 self.asked(cell, id, &event["brief"]);
+                let reading = self.event(&event["brief"]["reading"]).ok();
+                let at = event["custodian"]
+                    .as_u64()
+                    .and_then(|c| u16::try_from(c).ok());
+                let at = at.map_or(CustodianId::HOUSE, CustodianId);
+                self.remember((cell, id), reading.as_ref(), at, &event["brief"]);
+                if event["flow"].is_null() {
+                    event["flow"] = json!(index);
+                }
                 self.recalled.insert((cell, id), event);
             }
         }
+        self.vault
+            .count_from(self.log.len().saturating_mul(HANDLES_AN_ENTRY));
         self.filings_stand(filings);
     }
 
     /// Rebuilds the book from what a journal recorded, opens in it whatever
-    /// `setup` has and the journal does not, and puts every reservation
-    /// still open back before a person. Returns the commands the journal
-    /// lacks, in order; with nothing recorded, that is all of `setup`.
+    /// `setup` has and the journal does not, and puts every open reservation
+    /// back before a person. Returns the commands the journal lacks, in
+    /// order.
     ///
     /// What the office file says happened, happened. If the money for it is
-    /// held for proposals of that client, they give way, the latest first.
-    /// Set the time first, so that those past their deadline are gone.
+    /// held for that client's proposals, they give way, the latest first. Set
+    /// the time before, so that those past their deadline are gone.
     ///
     /// # Errors
     ///
@@ -156,14 +183,12 @@ impl Gateway {
         Ok(self.take_up(opened))
     }
 
-    /// Opens in the book, which is what the journal made it, whatever `setup`
-    /// has and it does not, and puts every reservation still open back before
-    /// a person. Returns the commands the journal lacks, in order.
+    /// [`Gateway::resume_book`] for a book the journal has made already.
     ///
     /// # Errors
     ///
     /// The book and `setup` tell different stories about a client.
-    pub fn open_office(&mut self, setup: &[Command]) -> Result<Vec<Command>, String> {
+    pub(crate) fn open_office(&mut self, setup: &[Command]) -> Result<Vec<Command>, String> {
         let opened = self.world.open_office(setup, self.now)?;
         Ok(self.take_up(opened))
     }
@@ -175,7 +200,10 @@ impl Gateway {
                 "event": "gave way", "cell": cell.0, "reservation": id, "at": self.now,
                 "reason": "the office file has a line that needs the money",
             });
-            self.note(cell, b"gave way", &event);
+            let proposed = self.recalled.get(&(cell, id));
+            self.flow = proposed.and_then(|event| event["flow"].as_u64());
+            self.record(cell, b"gave way", event);
+            self.flow = None;
         }
         self.reopen();
         opened.lacking
@@ -185,11 +213,17 @@ impl Gateway {
     fn reopen(&mut self) {
         let mut recalled = std::mem::take(&mut self.recalled);
         for ((cell, id), legs) in gate::still_open(self.world.book.memory()) {
-            let explained = recalled.remove(&(cell, id)).and_then(|event| {
+            let event = recalled.remove(&(cell, id));
+            let flow = event.as_ref().and_then(|event| event["flow"].as_u64());
+            let explained = event.and_then(|event| {
                 let reserved = self.explain(cell, id, &event, legs.clone())?;
                 Some(Waiting {
                     first: self.firsts.remove(&(cell, id)),
-                    ..Waiting::new(Held::Known(Box::new(reserved)), event["brief"].clone())
+                    ..Waiting::new(
+                        Held::Known(Box::new(reserved)),
+                        event["brief"].clone(),
+                        flow,
+                    )
                 })
             });
             let waiting = explained.unwrap_or_else(|| {
@@ -197,7 +231,7 @@ impl Gateway {
                     "reservation": id, "legs": legs.len(), "route": "review",
                     "findings": ["the log does not say who proposed this or why; it can only be declined"],
                 });
-                Waiting::new(Held::Unexplained(legs), brief)
+                Waiting::new(Held::Unexplained(legs), brief, flow)
             });
             self.reserved.entry(cell).or_default().insert(id, waiting);
         }
@@ -222,7 +256,7 @@ impl Gateway {
             },
             reading: self.event(&brief["reading"]).ok()?,
             second_reading: None,
-            steered_by_untrusted: brief["shaped_by_untrusted_text"].as_bool()?,
+            shaped_by: shaped_by(brief)?,
             doubts: Vec::new(),
         };
         let route = match brief["route"].as_str()? {
@@ -231,6 +265,45 @@ impl Gateway {
         };
         let recorded = event["legs"].as_str().and_then(Digest::from_hex)?;
         Reserved::reopen(proposal, route, legs, recorded)
+    }
+}
+
+/// Before influences had names a proposal said only that there were some. The
+/// servers are in the log all the same, as calls that its agent had made:
+/// `heard`, by agent.
+fn name_who_was_heard(event: &mut Value, heard: &BTreeMap<String, BTreeSet<Influence>>) {
+    let brief = &event["brief"];
+    if brief["shaped_by_untrusted_text"] != true || brief.get("shaped_by").is_some() {
+        return;
+    }
+    let agent = event["agent"].as_str().unwrap_or_default();
+    let heard = heard.get(agent).into_iter().flatten();
+    // Whether it also cited a memo, nobody wrote down.
+    let names = heard.chain([&Influence::Unnamed]).map(ToString::to_string);
+    let names: BTreeSet<String> = names.collect();
+    event["brief"]["shaped_by"] = json!(names);
+}
+
+/// Whose words the log says a proposal was shaped by. `None` if it does not
+/// say whether there were any.
+fn shaped_by(brief: &Value) -> Option<BTreeSet<Influence>> {
+    let shaped = brief["shaped_by_untrusted_text"].as_bool()?;
+    let names = brief["shaped_by"].as_array().into_iter().flatten();
+    let mut by: BTreeSet<Influence> = names
+        .map(|name| name.as_str().map_or(Influence::Unnamed, Influence::read))
+        .collect();
+    if shaped && by.is_empty() {
+        by.insert(Influence::Unnamed);
+    }
+    Some(by)
+}
+
+/// Marks a proposal that a version before this one logged as shaped by
+/// untrusted text. That version did not say so if a plan had read the figures
+/// off a document and the agent kept quiet about it.
+fn doubt_an_older(event: &mut Value) {
+    if event.get("salt").is_none() {
+        event["brief"]["shaped_by_untrusted_text"] = json!(true);
     }
 }
 
@@ -244,10 +317,8 @@ pub struct Opened {
 }
 
 impl World {
-    /// Puts in place of this office's book the one `recorded` rebuilds, with
-    /// whatever `setup` has and the journal does not opened in it at `now`.
-    /// See [`Gateway::resume_book`]; this is for anyone who reads a journal
-    /// without serving from it.
+    /// [`Gateway::resume_book`], for anyone who reads a journal without
+    /// serving from it.
     ///
     /// # Errors
     ///
@@ -265,16 +336,14 @@ impl World {
         self.open_office(setup, now)
     }
 
-    /// Opens in the book whatever `setup` has and it does not, at `now`, and
-    /// returns that; see [`Gateway::open_office`].
-    ///
-    /// What was opened before is read off the book and not the journal,
-    /// whose beginning is not read when there is a checkpoint.
+    /// Opens in the book whatever `setup` has and it does not, and returns
+    /// that; see [`Gateway::open_office`]. What was opened before is read off
+    /// the book: with a checkpoint, the journal's beginning is not read.
     ///
     /// # Errors
     ///
     /// The book and `setup` tell different stories about a client.
-    pub fn open_office(&mut self, setup: &[Command], now: u64) -> Result<Opened, String> {
+    pub(crate) fn open_office(&mut self, setup: &[Command], now: u64) -> Result<Opened, String> {
         let mut before = Openings::of(&self.book, setup)?;
         let mut renamed = BTreeMap::new();
         let mut next = before.highest;
@@ -403,19 +472,15 @@ enum Next {
 }
 
 impl Openings {
-    /// Nothing an agent or a reviewer does creates a transfer with so low
-    /// an id, or an account, but for one case: a first purchase of a
-    /// security opens the accounts that hold it. Those are bookings and
-    /// not openings, and are left out here.
+    /// Only an opening has transfers with so low an id. A first purchase also
+    /// opens the accounts that hold a security, and those are left out here,
+    /// or the office file could later claim a bought holding as an opening of
+    /// its own.
     ///
-    /// The book tells them apart. An office opens a security with
-    /// transfers of its cost and its units, and no purchase has so low an
-    /// id. An opening that a crash cut short has its accounts and not yet
-    /// a transfer; `setup` names those, and nothing has moved through them.
-    /// So accounts of a security without an opening transfer are left out
-    /// if anything has moved through them or `setup` does not name them,
-    /// and the office file cannot later claim a bought holding as an
-    /// opening of its own.
+    /// They are told apart so: accounts of a security without an opening
+    /// transfer are left out if anything has moved through them or `setup`
+    /// does not name them. An opening that a crash cut short is named by
+    /// `setup` and has nothing moved.
     fn of(book: &PagedBook, setup: &[Command]) -> Result<Openings, String> {
         let named: BTreeSet<AccountId> = setup
             .iter()
@@ -571,5 +636,102 @@ fn plain(transfer: &Transfer) -> Transfer {
         id: TransferId(0),
         timestamp: 0,
         ..transfer.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laicai_flow::{Grant, Policy, Tool};
+
+    use super::super::Keys;
+    use super::*;
+
+    #[test]
+    fn a_log_that_names_nobody_still_says_that_somebody_was_there() {
+        let by = |brief: Value| shaped_by(&brief).map(Vec::from_iter);
+        let prices = Influence::Server("prices".into());
+        let names = json!({ "shaped_by_untrusted_text": true, "shaped_by": ["server prices"] });
+        assert_eq!(by(names), Some(vec![prices]));
+        // From before there were names.
+        let flag = |shaped: bool| json!({ "shaped_by_untrusted_text": shaped });
+        assert_eq!(by(flag(true)), Some(vec![Influence::Unnamed]));
+        assert_eq!(by(flag(false)), Some(vec![]));
+        assert_eq!(by(json!({})), None);
+    }
+
+    #[test]
+    fn what_an_older_log_does_not_say_is_doubted() {
+        let doubted = |mut event: Value| {
+            doubt_an_older(&mut event);
+            event["brief"]["shaped_by_untrusted_text"] == true
+        };
+        let brief = json!({ "shaped_by_untrusted_text": false });
+        assert!(doubted(json!({ "brief": brief })));
+        assert!(!doubted(json!({ "brief": brief, "salt": "0" })));
+    }
+
+    fn gateway() -> Gateway {
+        let office = include_str!("../../../../examples/office.json");
+        let (world, _) = crate::office::load(office).unwrap();
+        let grant = Grant::new("ann", CellId(1), &Tool::ALL, u64::MAX, 1);
+        let keys = Keys {
+            notary: [1; 32],
+            pseudonyms: [2; 32],
+        };
+        Gateway::new(world, grant, Policy::shipped(), &keys)
+    }
+
+    /// The journal's chain is worked out from every amount in it.
+    #[test]
+    fn where_the_journal_stands_is_logged_with_a_salt_too() {
+        let mut gateway = gateway();
+        gateway.call(Tool::Nav, &json!({})).unwrap();
+        let position = laicai_book::Position {
+            commands: 0,
+            chain: Digest([0; 32]),
+        };
+        gateway.keep(position, 0, false);
+        gateway.vouch();
+        let log = String::from_utf8_lossy(gateway.archive()).into_owned();
+        let books = log.split("\"event\":\"books\"").nth(1).unwrap();
+        assert!(books.contains("\"salt\":\""), "{books}");
+    }
+
+    #[test]
+    fn a_proposal_in_an_older_log_has_names_once_it_is_read() {
+        let mut old = gateway();
+        old.call(Tool::Nav, &json!({})).unwrap();
+        let event = json!({
+            "event": "proposed", "agent": "ann", "cell": 1, "reservation": 7,
+            "brief": { "shaped_by_untrusted_text": true },
+        });
+        old.record(CellId(1), PROPOSED, event);
+        old.call(Tool::Nav, &json!({})).unwrap();
+        let mut new = gateway();
+        new.resume_log(&old.take_archive()).unwrap();
+        assert_eq!(
+            new.recalled[&(CellId(1), 7)]["brief"]["shaped_by"],
+            json!([Influence::Unnamed.to_string()])
+        );
+    }
+
+    #[test]
+    fn a_server_that_an_older_log_does_not_name_is_found_in_its_calls() {
+        let of = |name: &str| BTreeSet::from([Influence::Server(name.into())]);
+        let heard = BTreeMap::from([("ann".into(), of("prices")), ("bob".into(), of("mail"))]);
+        let named = |brief: Value| {
+            let mut event = json!({ "agent": "ann", "brief": brief });
+            name_who_was_heard(&mut event, &heard);
+            event["brief"]["shaped_by"].take()
+        };
+        let shaped = json!({ "shaped_by_untrusted_text": true });
+        let unnamed = Influence::Unnamed.to_string();
+        assert_eq!(named(shaped), json!(["server prices", unnamed]));
+        assert_eq!(
+            named(json!({ "shaped_by_untrusted_text": false })),
+            Value::Null
+        );
+        let new = json!({ "shaped_by_untrusted_text": true, "shaped_by": ["server mail"] });
+        assert_eq!(named(new), json!(["server mail"]));
     }
 }

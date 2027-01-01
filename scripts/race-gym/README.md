@@ -35,6 +35,31 @@ ABIDES (`jpmorganchase/abides-jpmc-public`, at f9cbe51) wants Python 3.9 with th
 versions in its `requirements.txt`; ray, which it only registers its
 environments with, is replaced by an empty module.
 
+## Whose order went
+
+On the free sample days of futures that
+[`race-market`](../race-market/README.md#the-orders-of-a-futures-exchange)
+names, and `nq` beside them:
+
+```sh
+python3 orders.py gc-mbo-2026-11-09.parquet gold.orders    # needs numpy and pyarrow
+laicai gym measure --orders gold.orders --every 200
+```
+
+## A market that answers
+
+The rows of six hours come from the same files, as a day for `laicai gym build`.
+Sizes are what trades there, so a slower market needs longer steps:
+
+```sh
+python3 orders.py es-mbo-2026-11-09.parquet es.orders es.rows 14 20
+laicai gym build --rows es.rows --out es.day --cap 1000000 --tick 25
+PYTHONPATH=../../extensions/gym python3 impact.py es.rows es.day impact.jsonl --games 20
+PYTHONPATH=../../extensions/gym python3 impact.py gc.rows gc.day impact.jsonl --games 20 --tick 10 --steps 5000 10000
+```
+
+The S&P day needs 11 GB of memory.
+
 ## Whether agents learn anything
 
 ```sh
@@ -50,14 +75,39 @@ The settings, which were chosen on the tuning days, are
 
 ```sh
 python -m laicai_gym.teach ask days asked.npz --seed 1
-python teach.py fit days asked.npz nets && python teach.py test days nets teach.jsonl
+python teach.py fit days asked.npz nets
+python -m laicai_gym.teach gate other-days nets/ahead-*.npz --after 30 150
+python teach.py test days nets teach.jsonl
 python teach.py table teach.jsonl
 ```
 
-`fit` judges two agents at a time, and needs about 5 GB for each. `test`
+`fit` scores two agents at a time, and needs about 5 GB for each. `test`
 wants `days/2026-04-10.day` as well (`python -m laicai_gym.data days
 2026-04-10`), the one day no agent had been scored on. The rules written
 before any score, and what was tried on the tuning days, are in
 [the decision](../../docs/decisions/0048-an-agent-starts-as-a-rule.md#what-was-tried-on-the-tuning-days).
 `table` takes the file of `learn.py test` as a second argument and then
-compares with its PPO networks too.
+compares with its PPO networks too. `other-days` are days used for nothing
+else, which is what the gate asks for; the published run was judged on the
+tuning days by a gate that was too kind.
+
+## Ten ideas from the literature
+
+The four that gave something worth keeping can be run again with what is here. The other six
+missed; [their scripts](https://github.com/zauberstern/laicai/tree/6fc8a65/scripts/race-gym) are in the history.
+What each was meant to do, what would count as success and every setting
+that was tried are in [PROTOCOL.md](PROTOCOL.md), written before the scores.
+
+| | |
+|---|---|
+| `later.py` | cuts days after the benchmark's from the source that `scripts/lag` uses |
+| `desk.py` | way 2: a small language model trained on laicai's own books |
+| `gate.py` | way 3: how often the gate lets through an agent that is no better |
+| `rounds.py` | way 4: a second round of asking against a longer first |
+| `judged.py` | what came out of ways 3 and 4, on eight days played once |
+| `guard.py` | way 10: agents who learn behind a client's guidelines, and agents who meet them later |
+| `before.py` | the speed of two releases of the gym, taking turns |
+| `campaign.py` | the testing campaign: random requests, kills and replays on every recorded day |
+
+`OMP_NUM_THREADS=1` first, for all of them but `desk.py`. Each says in
+its own first lines what it takes.

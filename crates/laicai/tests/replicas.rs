@@ -185,15 +185,16 @@ fn what_is_answered_is_on_the_other_machines_and_a_server_starts_from_any() {
     let worth = first.nav().expect("an answer");
     assert_eq!(worth["nav"], "408952.96");
     first.nav().expect("an answer");
+    // Both come to hold every byte the server does. One is enough for an
+    // answer, so a server that ends at once can leave the other behind.
+    room.caught_up("b", "a");
+    room.caught_up("c", "a");
     let (well, said) = first.stop();
     assert!(well, "{said}");
     assert!(
         said.contains("a record is kept once more than half hold it, of 3 machines"),
         "{said}"
     );
-    // Both hold every byte the server does.
-    room.caught_up("b", "a");
-    room.caught_up("c", "a");
     // And either is a server's files once its replica has ended: it starts
     // from them and says the same, with the log carried on.
     drop(others);

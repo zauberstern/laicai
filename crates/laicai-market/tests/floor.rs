@@ -2,10 +2,11 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Barrier, Mutex};
+use std::thread;
 
 use laicai_book::Book;
 use laicai_core::{CellId, Currency, InstrumentId};
-use laicai_market::floor::round;
+use laicai_market::floor::{piles, round};
 use laicai_market::{Kind, Market, Opening, Place, Side, Trader, Venue};
 use proptest::prelude::*;
 
@@ -134,6 +135,18 @@ fn a_desk_that_panics_is_not_passed_over() {
 }
 
 #[test]
+#[should_panic(expected = "not the caller's desk")]
+fn a_panic_on_another_thread_ends_the_round_too() {
+    // Each thread has a desk before either of them goes on.
+    let (both, caller) = (Barrier::new(2), thread::current().id());
+    let work = |(): &mut (), _: &usize| {
+        both.wait();
+        assert_eq!(thread::current().id(), caller, "not the caller's desk");
+    };
+    round(&mut [(), ()], &[0, 1], 2, |a| *a, work);
+}
+
+#[test]
 #[should_panic(expected = "index out of bounds")]
 fn an_ask_for_a_desk_that_is_not_there_stops_the_round_before_it_starts() {
     round(
@@ -143,4 +156,44 @@ fn an_ask_for_a_desk_that_is_not_there_stops_the_round_before_it_starts() {
         |a| *a,
         |(), _| unreachable!("nothing was to be worked"),
     );
+}
+
+#[test]
+fn a_desk_has_a_second_thread_where_the_round_ends_sooner_for_it() {
+    // Of 10,000 asks desk 0 has 7,000, desk 1 has 2,000 and desk 2 the rest.
+    let asks: Vec<usize> = (0..10_000)
+        .map(|n| match n % 10 {
+            0..7 => 0,
+            7 | 8 => 1,
+            _ => 2,
+        })
+        .collect();
+    let seconds = |asks: &[usize], threads| {
+        let mut desks = [None; 3];
+        let answers = piles(
+            &mut desks,
+            asks,
+            threads,
+            |a| *a,
+            |desk, pile| {
+                *desk = Some(pile.second);
+                pile.iter().copied().collect()
+            },
+        );
+        assert_eq!(answers, asks, "each answer is where its ask was");
+        desks
+    };
+    assert_eq!(seconds(&asks, 4), [true, false, false].map(Some));
+    assert_eq!(seconds(&asks, 1), [false; 3].map(Some));
+    // Two desks of much the same length have a thread each.
+    let even: Vec<usize> = (0..4_100).map(|n| usize::from(n >= 2_100)).collect();
+    assert_eq!(seconds(&even, 2), [Some(false), Some(false), None]);
+    // Too few for it to be worth starting one.
+    assert_eq!(seconds(&asks[..100], 4), [false; 3].map(Some));
+}
+
+#[test]
+#[should_panic(expected = "every ask has an answer")]
+fn a_desk_that_leaves_an_ask_unanswered_is_not_passed_over() {
+    piles(&mut [(), ()], &[0, 1, 1], 2, |a| *a, |(), _| vec![()]);
 }

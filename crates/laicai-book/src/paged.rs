@@ -13,11 +13,9 @@ use crate::store::run::{self, Table};
 use crate::store::{Row, Sizes, Store, StoreError, named};
 use crate::stretch::{Segment, Settled};
 
-/// A [`Book`] that keeps in memory what can still change, and the rest in
-/// sorted files. It answers as the plain one does, except that an answer
-/// about the past can fail with the disk.
-///
-/// Without files it is a plain book, and nothing it answers can fail.
+/// A [`Book`] that keeps in memory what can still change and the rest in
+/// sorted files. It answers alike, except that asking about the past can fail
+/// with the disk. Without files it is a plain book.
 #[derive(Debug, Default)]
 pub struct PagedBook {
     book: Book,
@@ -50,12 +48,12 @@ impl From<Book> for PagedBook {
 }
 
 impl PagedBook {
-    /// Opens the history in `disk`. An empty directory is an empty book at
-    /// the journal's start.
+    /// Opens the history in `disk`; an empty directory is an empty book.
     ///
     /// # Errors
     ///
-    /// If something there is not what was written. The directory can then be moved away and built again from the journal.
+    /// If something there is not what was written. The directory can then be
+    /// moved away and built again from the journal.
     pub fn open(disk: Arc<dyn Disk>, sizes: Sizes) -> Result<Opened, StoreError> {
         let (store, found, outdated) = Store::open(disk, sizes)?;
         let checkpoint = found.as_ref().map(|f| f.digest);
@@ -121,16 +119,37 @@ impl PagedBook {
         self.book.execute_knowing(command, known)
     }
 
-    /// Moves history towards the disk: a share of the work in proportion to
-    /// what was executed since the last call. `mark` is where the journal
-    /// is after the last command executed, and the journal has been synced
-    /// that far.
+    /// Moves history towards the disk, by a share in proportion to what was
+    /// executed since the last call. The journal has been synced up to
+    /// `mark`, the last command executed.
     ///
     /// # Errors
     ///
-    /// If the disk fails. The book in memory is still right, and accepts
-    /// nothing further to settle; the process should restart.
+    /// If the disk fails. The book in memory is still right but settles
+    /// nothing further, and the process should restart.
     pub fn settle(&mut self, mark: Mark) -> Result<(), StoreError> {
+        self.move_on(Some(mark))
+    }
+
+    /// [`PagedBook::settle`] while the journal is still being synced. Runs
+    /// that are being written are written further, and nothing begins that
+    /// needs to know how far the journal has got: see [`PagedBook::ends_next`].
+    ///
+    /// # Errors
+    ///
+    /// As [`PagedBook::settle`].
+    pub fn settle_meanwhile(&mut self) -> Result<(), StoreError> {
+        self.move_on(None)
+    }
+
+    /// Whether history goes no further before a [`PagedBook::settle`] that
+    /// knows how far the journal has got.
+    pub fn ends_next(&self) -> bool {
+        let ends = |store: &Store| store.ends_next(&self.book);
+        self.store.as_ref().is_some_and(ends)
+    }
+
+    fn move_on(&mut self, mark: Option<Mark>) -> Result<(), StoreError> {
         let owed = std::mem::take(&mut self.owed);
         match &mut self.store {
             Some(store) => store.settle(&mut self.book, owed, mark),
@@ -138,10 +157,9 @@ impl PagedBook {
         }
     }
 
-    /// The digest of a checkpoint that is written and has not taken its
-    /// place. Whoever keeps a record puts this on it, makes the record
-    /// durable and then calls [`PagedBook::publish`]; until then history
-    /// goes no further towards the disk.
+    /// The digest of a checkpoint that is written but not yet in place.
+    /// Whoever keeps a record makes this durable on it, then calls
+    /// [`PagedBook::publish`]; until then history goes no further.
     pub fn unpublished(&self) -> Option<Digest> {
         self.store.as_ref()?.unpublished()
     }

@@ -1,20 +1,12 @@
-//! Bank details as a notice writes them: IBANs.
+//! The accounts a notice names, so that they can be compared with those on
+//! file: IBANs, with the check digits of ISO 13616 and the length of their
+//! country.
 //!
-//! A capital call says where to pay, and a forged one says somewhere
-//! else. The office file keeps the accounts each private holding is paid
-//! into; this module finds the accounts a notice names, so that the two
-//! can be compared. It reads one form, the IBAN, with its check digits
-//! (ISO 13616: the number, its first four characters moved to the end and
-//! letters counted from ten, leaves one when divided by 97) and the
-//! length its country gives it.
-//!
-//! A person reads `GB82-WEST-1234…`, `gb82 west 1234…` and a number
-//! broken over two lines as the account they are, so this does too: the
-//! text is searched with everything but its letters and digits taken
-//! out, and in capitals. That finds, about once in a hundred notices, an
-//! account that is not there. It is timid in the direction that costs a
-//! second pair of eyes and no money: an account nobody meant, and the
-//! word IBAN with no account after it, both count against the notice.
+//! The text is searched in capitals with everything but letters and digits
+//! taken out, so `gb82 west 1234…` is found, also over two lines. About once
+//! in a hundred notices that finds an account nobody meant. It counts against
+//! the notice, as does the word IBAN with no account after it: that costs a
+//! second pair of eyes and no money.
 
 /// How long an IBAN is in each country that has them.
 const LENGTHS: [(&[u8; 2], usize); 80] = [

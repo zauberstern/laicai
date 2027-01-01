@@ -1,17 +1,18 @@
-//! The folder the banks' files, files of prices and files of what funds
-//! hold are put in.
+//! The folder that files of banks, prices and funds are put in, looked at
+//! before a request.
 //!
-//! `serve --inbox <dir>` looks there before every request: one listing
-//! of the folder and one `stat` of each file in it, so it is a folder to
-//! clear now and then. A file is handed to the gateway once it has lain
-//! still for a moment, since a file still being written is not yet what
-//! the bank sent, and again whenever it has changed since. It stays
-//! where it is, as it came, and is handed over again at the next start,
-//! when the gateway knows it by its digest.
+//! Files are never taken away, so a look costs more every day on the one
+//! thread that owns the books. In a folder of more than [`FEW`] files it
+//! therefore takes a twentieth of the time at most, and what has come is seen
+//! [`LONGEST_REST`] later at the latest.
+//!
+//! A file is handed to the gateway once it has lain still for a moment, again
+//! when it changes, and again at the next start, when the gateway knows it by
+//! its digest.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use laicai_wire::Taken;
 
@@ -21,10 +22,33 @@ const UNSETTLED: Duration = Duration::from_secs(2);
 /// A file larger than this is not a bank's statement.
 const LARGEST: u64 = 16 << 20;
 
+/// Up to this many files are looked at before every request, which takes
+/// some hundred microseconds.
+const FEW: usize = 256;
+
+/// How many times as long as a look at more of them took is let pass
+/// before the next.
+const REST: u32 = 20;
+
+/// The longest that is let pass, however long a look takes.
+const LONGEST_REST: Duration = Duration::from_secs(1);
+
+/// How long not to look again after a look at `files` files that took
+/// `took`.
+fn rest(files: usize, took: Duration) -> Duration {
+    if files <= FEW {
+        Duration::ZERO
+    } else {
+        took.saturating_mul(REST).min(LONGEST_REST)
+    }
+}
+
 pub(crate) struct Inbox {
     dir: PathBuf,
     /// The files handed over, as they looked then.
     taken: BTreeMap<String, (SystemTime, u64)>,
+    /// Not to look again before this.
+    next: Option<Instant>,
 }
 
 impl Inbox {
@@ -37,15 +61,29 @@ impl Inbox {
         Ok(Inbox {
             dir: dir.into(),
             taken: BTreeMap::new(),
+            next: None,
         })
     }
 
     /// The files that are new or have changed, by name, in the order of
-    /// their names.
+    /// their names. None if it is too soon to look again.
     pub(crate) fn arrived(&mut self) -> Vec<(String, String)> {
+        let begun = Instant::now();
+        if self.next.is_some_and(|next| begun < next) {
+            return Vec::new();
+        }
+        let (files, new) = self.look();
+        let done = Instant::now();
+        self.next = done.checked_add(rest(files, done - begun));
+        new
+    }
+
+    /// Looks through the folder: how many files are in it, and those that
+    /// are new or have changed.
+    fn look(&mut self) -> (usize, Vec<(String, String)>) {
         let Ok(listing) = std::fs::read_dir(&self.dir) else {
             eprintln!("laicai: {}: the inbox cannot be read", self.dir.display());
-            return Vec::new();
+            return (0, Vec::new());
         };
         let mut found: Vec<(String, PathBuf)> = listing
             .flatten()
@@ -53,6 +91,7 @@ impl Inbox {
             .filter(|(name, _)| !name.starts_with('.'))
             .collect();
         found.sort();
+        let files = found.len();
         let mut new = Vec::new();
         for (name, path) in found {
             let Ok(looks) = std::fs::metadata(&path) else {
@@ -86,7 +125,7 @@ impl Inbox {
                 Err(e) => eprintln!("laicai: inbox: {name}: {e}"),
             }
         }
-        new
+        (files, new)
     }
 
     /// Says on standard error what became of a file.
@@ -115,5 +154,52 @@ impl Inbox {
             Ok(_) => eprintln!("laicai: inbox: {name}: the same as a file already filed"),
             Err(why) => eprintln!("laicai: inbox: {name}: {why}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_small_folder_is_never_rested_from_and_a_large_one_never_for_long() {
+        let slow = Duration::from_secs(9);
+        assert_eq!(rest(FEW, slow), Duration::ZERO);
+        let ms = Duration::from_millis;
+        assert_eq!(rest(FEW + 1, ms(3)), ms(60));
+        assert_eq!(rest(FEW + 1, slow), LONGEST_REST);
+    }
+    /// The rest is kept: until it is over a file that came is not seen,
+    /// and after it the file is. A small folder has none.
+    #[test]
+    fn a_large_folder_is_not_looked_through_again_too_soon() {
+        let dir = std::env::temp_dir().join(format!("laicai-rest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let drop_in = |name: String| {
+            let path = dir.join(name);
+            std::fs::write(&path, "x").unwrap();
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            let old = SystemTime::now() - Duration::from_secs(60);
+            file.set_modified(old).unwrap();
+        };
+        let mut inbox = Inbox::open(dir.to_str().unwrap()).unwrap();
+        for n in 0..FEW {
+            drop_in(format!("{n:04}"));
+        }
+        assert_eq!(inbox.arrived().len(), FEW);
+        drop_in("one more".into());
+        assert_eq!(inbox.arrived().len(), 1);
+        // The folder is large now, and that look is being rested from.
+        let over = inbox.next.unwrap();
+        inbox.next = over.checked_add(Duration::from_secs(600));
+        drop_in("another".into());
+        assert_eq!(inbox.arrived().len(), 0);
+        inbox.next = Some(over);
+        while Instant::now() < over {}
+        let begun = Instant::now();
+        assert_eq!(inbox.arrived().len(), 1);
+        assert!(inbox.next.unwrap() - begun > begun.elapsed().min(LONGEST_REST));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

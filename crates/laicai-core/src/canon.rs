@@ -1,18 +1,9 @@
-//! Canonical JSON, after RFC 8785 (the JSON Canonicalization Scheme).
+//! Canonical JSON, after RFC 8785: equal documents always serialise to equal
+//! bytes, so they can be hashed.
 //!
-//! Hashing JSON is only meaningful if equal documents always serialise to
-//! equal bytes. JCS gets there with three rules: no insignificant whitespace,
-//! object members sorted by the UTF-16 code units of their names, and one
-//! fixed spelling for every string and number.
-//!
-//! We implement JCS with one deliberate restriction: numbers must be
-//! integers. JCS spells fractional numbers the way ECMAScript prints a
-//! double, which would smuggle binary floating point back into every digest
-//! we compute. laicai never puts a fractional number on the wire (money
-//! travels as minor units or as decimal strings), so a fractional number
-//! reaching the canonicaliser is a bug upstream and is reported as one.
-//!
-//! Reference: <https://www.rfc-editor.org/rfc/rfc8785>.
+//! Numbers must be integers. The RFC spells fractions the way ECMAScript
+//! prints a double, which would let floating point back in; laicai puts none
+//! on the wire, so one that arrives here is a bug upstream and an error.
 
 use core::fmt::Write as _;
 use serde_json::Value;
@@ -46,11 +37,9 @@ pub fn to_string(value: &Value) -> Result<String, CanonError> {
     Ok(out)
 }
 
-/// One spelling for a document somebody else wrote, fractions and all.
-/// Members are sorted and strings respelled as in [`to_string`]; a number
-/// that is not an integer keeps the digits its author wrote, so `1.50` and
-/// `1.5` are different documents. That is too strict for comparing
-/// values and right for noticing that a document changed.
+/// One spelling for a document somebody else wrote. A fraction keeps the
+/// digits its author gave it, so `1.50` and `1.5` differ: too strict to
+/// compare values, right to notice a change.
 pub fn foreign(value: &Value) -> String {
     let mut out = String::new();
     write(value, &mut out, true).expect("as-written numbers are never refused");

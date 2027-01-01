@@ -1,15 +1,10 @@
 //! `laicai net`: debts that run in loops, cancelled with nobody paying.
 //!
-//! The circle file says who the parties are. What they owe each other is in
-//! a journal, and who proposed and who approved a clearing is in a signed
-//! archive beside it, with a statement for every party. A clearing is
-//! proposed on one capability and approved on another, a person's. A small
-//! one is booked as one chain, all of it or none, and a large one as several
-//! that are each fair by themselves.
-//!
-//! An approval is in the archive before the clearing is in the journal. A
-//! run that dies in between leaves an approval the journal does not have,
-//! and the next run books it before it does anything else.
+//! What the parties owe each other is in a journal, and who proposed and
+//! approved a clearing in a signed archive beside it. An agent's capability
+//! proposes, a person's approves. The approval is in the archive before the
+//! clearing is in the journal, so a run that died in between is finished by
+//! the next.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -21,19 +16,27 @@ use laicai_core::{CellId, Currency};
 use laicai_flow::{Actor, Tool, capability};
 use laicai_seal::archive;
 use laicai_wire::Standing;
-use laicai_wire::netting::{Members, Netting, Pile, Ruling};
+use laicai_wire::fields::{Fields, Read, day, json as read_json};
+use laicai_wire::netting::{Choice, Members, Netting, Pile, Ruling};
 use serde_json::{Value, json};
 
-use crate::market::{Fields, Read, json as read_json};
-use crate::past::day;
+use crate::args::{Args, DEMO_NOTARY, now, read_text};
+use crate::disk::LogFile;
 use crate::revoked::List;
-use crate::{DEMO_NOTARY, LogFile, flag, issuer_public, now, policy, revoked_list, seed};
+use crate::serve::{policy, revoked_list};
+use crate::token::issuer_public;
 
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let path = flag(args, "--circle").ok_or("which circle? give --circle <file>")?;
-    let books_path = flag(args, "--journal").ok_or("which journal? give --journal <path>")?;
-    let log_path = flag(args, "--archive").ok_or("which archive? give --archive <path>")?;
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--circle")
+        .ok_or("which circle? give --circle <file>")?;
+    let books_path = args
+        .flag("--journal")
+        .ok_or("which journal? give --journal <path>")?;
+    let log_path = args
+        .flag("--archive")
+        .ok_or("which archive? give --archive <path>")?;
+    let text = read_text(path)?;
     let members = members(&text).map_err(|e| format!("{path}: {e}"))?;
     let asks = Asks::parse(args, &members)?;
     let mut revoked = revoked_list(args)?;
@@ -44,7 +47,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         .map(|file| debts(file, &members).map_err(|e| format!("{file}: {e}")))
         .transpose()?;
 
-    let notary = seed(args, "LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
+    let notary = args.seed("LAICAI_NOTARY_SEED", DEMO_NOTARY)?;
     let mut netting = Netting::new(members, &notary);
     let mut log = open_log(&mut netting, log_path)?;
     let mut books = open_books(&netting, books_path)?;
@@ -61,8 +64,13 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         books.submit(&batches).map_err(failed)?;
         say(json!({ "new_debts": new }))?;
     }
-    if let (Some(cash), Some(by)) = (&asks.propose, &who) {
-        let (number, bytes) = netting.propose(&rules, &books.book, by, cash, now())?;
+    if let (Some(choice), Some(by)) = (&asks.propose, &who) {
+        let (number, bytes) = netting.propose(&rules, &books.book, by, choice, now())?;
+        log.write(&bytes)?;
+        say(netting.summary(number)?)?;
+    }
+    if let (Some(party), Some(by)) = (asks.close_out, &who) {
+        let (number, bytes) = netting.close_out(&rules, &books.book, by, party, now())?;
         log.write(&bytes)?;
         say(netting.summary(number)?)?;
     }
@@ -91,6 +99,24 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         }
         say(netting.summary(number)?)?;
     }
+    if asks.settle {
+        for line in netting.settle(&books.book).map_err(failed)? {
+            say(line)?;
+        }
+    }
+    if let Some(party) = asks.if_fails {
+        say(netting
+            .if_fails(&books.book, party, &asks.cash)
+            .map_err(failed)?)?;
+    }
+    if asks.cash_helps {
+        for line in netting
+            .cash_helps(&books.book, &asks.cash, asks.lend)
+            .map_err(failed)?
+        {
+            say(line)?;
+        }
+    }
     if asks.show {
         say(netting.show(&books.book).map_err(failed)?)?;
     }
@@ -100,20 +126,28 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 /// What the command line asks for.
 struct Asks<'a> {
     debts: Option<&'a str>,
-    /// Propose, with this cash.
-    propose: Option<BTreeMap<u32, u64>>,
+    /// Propose this one of those that cancel the most.
+    propose: Option<Choice>,
+    /// Cash that parties have.
+    cash: BTreeMap<u32, u64>,
+    /// Propose to close out this party.
+    close_out: Option<u32>,
     look: Option<(usize, Option<u32>)>,
     decide: Option<(usize, Ruling)>,
+    settle: bool,
+    if_fails: Option<u32>,
+    cash_helps: bool,
+    lend: Option<u64>,
     show: bool,
 }
 
 impl<'a> Asks<'a> {
-    fn parse(args: &'a [String], members: &Members) -> Read<Asks<'a>> {
-        let given = |name: &str| args.iter().any(|a| a == name);
+    fn parse(args: &'a Args, members: &Members) -> Read<Asks<'a>> {
+        let given = |name: &str| args.given(name);
         let count = |name: &str| {
             let wrong = || format!("{name} wants the number of a proposal, from 1");
             let read = |text: &str| text.parse().ok().filter(|n| *n > 0).ok_or_else(wrong);
-            match flag(args, name) {
+            match args.flag(name) {
                 Some(text) => read(text).map(Some),
                 None => Ok(None),
             }
@@ -121,45 +155,62 @@ impl<'a> Asks<'a> {
         let decide = match (count("--approve")?, count("--decline")?) {
             (Some(_), Some(_)) => return Err("approve or decline, one at a time".into()),
             (Some(number), None) => {
-                let date = flag(args, "--date").and_then(day);
-                let date = date.ok_or("--approve wants --date <yyyy-mm-dd>, when it counts")?;
+                let date = args
+                    .day("--date")?
+                    .ok_or("--approve wants --date <yyyy-mm-dd>, when it counts")?;
                 Some((number, Ruling::Approve(date)))
             }
             (None, Some(number)) => Some((number, Ruling::Decline)),
             (None, None) => None,
         };
+        let close_out = args
+            .flag("--close-out")
+            .map(|p| party(p, members))
+            .transpose()?;
         let propose = given("--propose");
-        if propose && decide.is_some() {
+        if (propose || close_out.is_some()) && decide.is_some() {
             return Err("whoever proposes a clearing does not decide on it: run them apart".into());
         }
-        let cash = match flag(args, "--cash") {
+        let cash = match args.flag("--cash") {
             Some(list) => cash(list, members)?,
             None => BTreeMap::new(),
         };
-        let party = flag(args, "--party")
-            .map(|p| party(p, members))
-            .transpose()?;
+        let named = |name: &str| args.flag(name).map(|p| party(p, members)).transpose();
+        let (one, if_fails) = (named("--party")?, named("--if-fails")?);
         Ok(Asks {
-            debts: flag(args, "--debts"),
-            propose: propose.then_some(cash),
-            look: count("--look")?.map(|number| (number, party)),
+            debts: args.flag("--debts"),
+            propose: propose.then(|| {
+                if given("--oldest-first") {
+                    Choice::OldestFirst
+                } else {
+                    Choice::Cash(cash.clone())
+                }
+            }),
+            cash,
+            close_out,
+            look: count("--look")?.map(|number| (number, one)),
             decide,
+            settle: given("--settle"),
+            if_fails,
+            cash_helps: given("--cash-helps"),
+            lend: args
+                .flag("--lend")
+                .map(|sum| amount("--lend", sum, members))
+                .transpose()?,
             show: given("--show"),
         })
     }
 
     /// Who is asking, by the capability they give. Whatever is written in
     /// the archive is written in the name of somebody.
-    fn who(
-        &self,
-        args: &[String],
-        revoked: Option<&mut List>,
-        cell: CellId,
-    ) -> Read<Option<Actor>> {
-        if self.propose.is_none() && self.decide.is_none() {
+    fn who(&self, args: &Args, revoked: Option<&mut List>, cell: CellId) -> Read<Option<Actor>> {
+        let proposes = self.propose.is_some() || self.close_out.is_some();
+        if !proposes && self.decide.is_none() {
             return Ok(None);
         }
-        let token = flag(args, "--token").ok_or("in whose name? give --token <capability>")?;
+        let token = args
+            .flag("--token")
+            .ok_or("in whose name? give --token <capability>")?;
         let grant = capability::verify(token, &issuer_public(args)?, now())
             .map_err(|e| format!("--token: {e}"))?;
         if let Some(list) = revoked
@@ -174,7 +225,7 @@ impl<'a> Asks<'a> {
             let (id, cells) = (grant.agent, vec![cell]);
             return Ok(Some(Actor::Human { id, cells }));
         }
-        if self.propose.is_some() && !grant.allows(Tool::ProposeBooking) {
+        if proposes && !grant.allows(Tool::ProposeBooking) {
             return Err("--token: it does not open `propose_booking`".into());
         }
         let id = grant.agent;
@@ -348,14 +399,21 @@ fn cash(list: &str, members: &Members) -> Read<BTreeMap<u32, u64>> {
             .split_once('=')
             .ok_or_else(|| format!("--cash wants <party>=<amount>, got `{offer}`"))?;
         let who = party(who, members)?;
-        let mut amount = Fields::of("--cash", json!({ "amount": amount.trim() }))?;
-        let amount = amount.money("amount", members.currency())?;
-        let amount = u64::try_from(amount).map_err(|_| "--cash: too much")?;
-        if cash.insert(who, amount).is_some() {
+        if cash
+            .insert(who, self::amount("--cash", amount, members)?)
+            .is_some()
+        {
             return Err(format!("--cash names party {who} twice"));
         }
     }
     Ok(cash)
+}
+
+/// A sum of the circle's money behind a flag.
+fn amount(flag: &str, said: &str, members: &Members) -> Read<u64> {
+    let mut sum = Fields::of(flag, json!({ "amount": said.trim() }))?;
+    let sum = sum.money("amount", members.currency())?;
+    u64::try_from(sum).map_err(|_| format!("{flag}: too much"))
 }
 
 /// Reads a file of debts, one JSON object to a line.

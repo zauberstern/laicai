@@ -1,17 +1,12 @@
-//! The last three things every answer passes through on its way out.
+//! The last three things every answer passes through on its way out:
 //!
-//! 1. **Minimise**: drop every field the tool did not declare. A tool that
-//!    starts returning more than it promised is caught here, not in an
-//!    incident review. (`AirGapAgent`, Bagdasarian et al., CCS 2024.)
-//! 2. **Pseudonymise**: replace identifiers that are only meaningful to the
-//!    client with keyed hashes, stable within a cell and unlinkable across
-//!    cells.
-//! 3. **Scrub**: search the final bytes for every string marked sensitive
-//!    and refuse to send the answer if one is there. This should never fire;
-//!    it is the seatbelt, not the brakes. All the strings are compiled
-//!    into one automaton, so the answer is read once however many clients
-//!    the office has: searching for each string in turn cost a third of a
-//!    millisecond per answer at a thousand clients.
+//! 1. **Minimise**: drop every field the tool did not declare (`AirGapAgent`,
+//!    Bagdasarian et al., CCS 2024).
+//! 2. **Pseudonymise**: replace identifiers with keyed hashes, stable within
+//!    a cell and unlinkable across cells.
+//! 3. **Scrub**: refuse the answer if any string marked sensitive is in its
+//!    final bytes. This should never fire. All strings are in one automaton,
+//!    so an answer is read once however many clients there are.
 
 use std::collections::BTreeSet;
 
@@ -20,7 +15,7 @@ use laicai_core::{CellId, Digest, Domain};
 use serde_json::Value;
 
 /// Removes, at every depth, object keys not in `allowed`.
-pub fn minimise(value: &mut Value, allowed: &BTreeSet<&str>) {
+pub(crate) fn minimise(value: &mut Value, allowed: &BTreeSet<String>) {
     match value {
         Value::Object(map) => {
             map.retain(|k, _| allowed.contains(k.as_str()));
@@ -38,11 +33,27 @@ pub fn pseudonym(secret: &[u8; 32], cell: CellId, kind: &str, raw: &str) -> Stri
     format!("{kind}:{}", &Digest(*tag.as_bytes()).to_hex()[..16])
 }
 
+/// What a sealed document is known by, so that the same text is known again
+/// after a restart. It goes in the log, and an agent holds hashes of the log:
+/// without the secret nobody can try a guessed text against it.
+pub fn document_digest(secret: &[u8; 32], cell: CellId, text: &str) -> String {
+    let parts = [&secret[..], &cell.0.to_le_bytes(), b"a document"];
+    let key = Domain::Pseudonym.derive_key(&parts.concat());
+    Digest(*blake3::keyed_hash(&key, text.as_bytes()).as_bytes()).to_hex()
+}
+
 /// Something nobody without the secret can guess, for the log entry at
 /// `index`; the same whenever the log is written again.
 pub fn salt(secret: &[u8; 32], cell: CellId, index: u64) -> String {
     let parts = [&secret[..], &cell.0.to_le_bytes(), &index.to_le_bytes()];
     Digest(Domain::Pseudonym.derive_key(&parts.concat())).to_hex()[..32].to_owned()
+}
+
+/// Something nobody without the secret can guess, for whatever `cell` asks;
+/// always the same, so that a later answer to a question supersedes it.
+pub(crate) fn client_salt(secret: &[u8; 32], cell: CellId) -> String {
+    // No log grows to an entry at this place.
+    salt(secret, cell, u64::MAX)
 }
 
 /// Refuses bytes that contain any registered sensitive string.

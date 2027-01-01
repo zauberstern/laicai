@@ -1,8 +1,6 @@
-//! What the gateway has been doing, in numbers a monitoring system reads.
-//!
-//! Counters by method and outcome, and one latency histogram. The text
-//! format is Prometheus's, which everything scrapes. Nothing here reads
-//! a clock: the host measures and tells.
+//! What the gateway has been doing, in Prometheus's text format: counters by
+//! method and outcome, and how long requests took and waited. The host
+//! measures; nothing here reads a clock.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -38,7 +36,7 @@ pub enum Outcome {
     Error,
     /// Let go to another vendor's server. Its answer is counted apart.
     Sent,
-    /// Turned away before the gateway: no token, a bad one, no room.
+    /// Turned away: no token, a bad one, one taken back, no room.
     Denied,
 }
 
@@ -66,24 +64,58 @@ impl Outcome {
 /// The counters.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Metrics {
-    requests: BTreeMap<(String, Outcome), u64>,
+    requests: BTreeMap<(&'static str, Outcome), u64>,
+    took: Histogram,
+    waited: Histogram,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Histogram {
     buckets: [u64; BUCKETS.len()],
     micros: u64,
 }
 
-impl Metrics {
-    /// Counts one request. `what` is the tool for a tool call and the
-    /// method for anything else; see [`what`].
-    pub fn observe(&mut self, what: &str, outcome: Outcome, micros: u64) {
-        *self.requests.entry((what.to_owned(), outcome)).or_default() += 1;
+impl Histogram {
+    fn observe(&mut self, micros: u64) {
         let slot = BUCKETS.iter().position(|(bound, _)| micros <= *bound);
         self.buckets[slot.unwrap_or(BUCKETS.len() - 1)] += 1;
         self.micros = self.micros.saturating_add(micros);
     }
 
-    /// Requests counted so far.
+    fn render(&self, out: &mut String, name: &str, help: &str) {
+        let _ = writeln!(out, "# HELP {name} {help}\n# TYPE {name} histogram");
+        let mut running = 0;
+        for ((_, label), count) in BUCKETS.iter().zip(self.buckets) {
+            running += count;
+            let _ = writeln!(out, "{name}_bucket{{le=\"{label}\"}} {running}");
+        }
+        let _ = writeln!(
+            out,
+            "{name}_sum {}.{:06}\n{name}_count {running}",
+            self.micros / 1_000_000,
+            self.micros % 1_000_000
+        );
+    }
+}
+
+impl Metrics {
+    /// Counts one request, which took `micros` from when it was read until
+    /// its answer could go out, `waited` of them for its turn. For `what` see
+    /// [`what`].
+    pub fn observe(&mut self, what: &'static str, outcome: Outcome, micros: u64, waited: u64) {
+        *self.requests.entry((what, outcome)).or_default() += 1;
+        self.took.observe(micros);
+        self.waited.observe(waited);
+    }
+
+    /// Counts one that was turned away before anybody read what it asked.
+    pub fn turned_away(&mut self) {
+        *self.requests.entry((UNREAD, Outcome::Denied)).or_default() += 1;
+    }
+
+    /// Requests answered so far.
     pub fn total(&self) -> u64 {
-        self.buckets.iter().sum()
+        self.took.buckets.iter().sum()
     }
 
     /// The Prometheus text exposition, with `sessions` as a gauge.
@@ -99,23 +131,15 @@ impl Metrics {
                 outcome.label()
             );
         }
-        out.push_str(
-            "# HELP laicai_request_seconds Time from request read to reply ready.\n\
-             # TYPE laicai_request_seconds histogram\n",
+        self.took.render(
+            &mut out,
+            "laicai_request_seconds",
+            "Time from request read to reply ready.",
         );
-        let mut running = 0;
-        for ((_, label), count) in BUCKETS.iter().zip(self.buckets) {
-            running += count;
-            let _ = writeln!(
-                out,
-                "laicai_request_seconds_bucket{{le=\"{label}\"}} {running}"
-            );
-        }
-        let _ = writeln!(
-            out,
-            "laicai_request_seconds_sum {}.{:06}\nlaicai_request_seconds_count {running}",
-            self.micros / 1_000_000,
-            self.micros % 1_000_000
+        self.waited.render(
+            &mut out,
+            "laicai_wait_seconds",
+            "The part of it spent waiting for the books to be free.",
         );
         let _ = writeln!(
             out,
@@ -129,6 +153,9 @@ impl Metrics {
 /// What calls to other vendors' tools are counted under. The time is the
 /// gateway's own, without the vendor's.
 pub const ANOTHER_SERVER: &str = "another_server";
+
+/// What requests are counted under that were turned away unread.
+const UNREAD: &str = "unread";
 
 /// The name a request is counted under: the tool for `tools/call`, the
 /// method otherwise, and `other` for anything this server does not know,

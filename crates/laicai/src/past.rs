@@ -3,27 +3,34 @@
 //! Both read the journal and change nothing.
 
 use std::fmt::Write as _;
+use std::io::{self, BufWriter, Write as _};
 
 use laicai_book::{Command, Journal, MemStorage, PagedBook};
 use laicai_core::{CellId, CustodianId, Money, Units};
 use laicai_flow::Tool;
 use laicai_seal::archive;
+use laicai_wire::fields::day;
 use laicai_wire::past::{self, Again, Archived, Line, Question};
 use laicai_wire::{Keys, World};
 use serde_json::{Value, json};
 
-use crate::{DEMO_PSEUDONYMS, archive_and_notary, flag, number, office, seed};
+use crate::args::{Args, DEMO_PSEUDONYMS, read_bytes};
+use crate::serve::office;
 
-/// Prints a client's cash and holdings at the end of a day, as the book
-/// knew them at some moment, and marks what has been restated since.
-pub(crate) fn report(args: &[String]) -> Result<(), String> {
-    let cell = cell(args)?.ok_or("--cell is required")?;
-    let on = flag(args, "--on")
-        .map(|text| day(text).ok_or_else(|| format!("--on wants a yyyy-mm-dd date, got `{text}`")))
-        .transpose()?;
-    let known_at = flag(args, "--known-at").map(moment).transpose()?;
+/// Prints a client's cash and holdings at the end of a day, as the book knew
+/// them at some moment, and marks what has been restated since. Every client
+/// is told from one reading of the journal.
+pub(crate) fn report(args: &Args) -> Result<(), String> {
+    let one = cell(args)?;
+    if one.is_some() == args.given("--every-client") {
+        return Err("whose? give either --cell <id> or --every-client".into());
+    }
+    let on = args.day("--on")?;
+    let known_at = args.flag("--known-at").map(moment).transpose()?;
     let (world, commands) = books(args)?;
-    if !world.clients.contains_key(&cell) {
+    if let Some(cell) = one
+        && !world.clients.contains_key(&cell)
+    {
         return Err(format!("this office has no client {}", cell.0));
     }
     let mut book = PagedBook::default();
@@ -34,8 +41,29 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         format!("the journal replays to a book that does not hold: {broken:?}")
     })?;
 
+    let cells: Vec<CellId> = match one {
+        Some(cell) => vec![cell],
+        None => world.clients.keys().copied().collect(),
+    };
+    let failed = |e: io::Error| format!("writing the report: {e}");
+    let mut to = BufWriter::new(io::stdout().lock());
+    for cell in cells {
+        let told = tell(&world, &book, cell, on, known_at)?;
+        to.write_all(told.as_bytes()).map_err(failed)?;
+    }
+    to.flush().map_err(failed)
+}
+
+/// What `book` has for `cell` at the end of `on`, as known at `known_at`.
+fn tell(
+    world: &World,
+    book: &PagedBook,
+    cell: CellId,
+    on: Option<u32>,
+    known_at: Option<u64>,
+) -> Result<String, String> {
     let lines = past::statement(
-        &book,
+        book,
         cell,
         on.unwrap_or(u32::MAX),
         known_at.unwrap_or(u64::MAX),
@@ -68,7 +96,7 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
         "now"
     };
     for line in &lines {
-        let (what, then, now) = describe(&world, line);
+        let (what, then, now) = describe(world, line);
         let _ = write!(out, "  {what:<44} {then:>20}");
         if line.then != line.now {
             let _ = write!(out, "   {since}: {now}");
@@ -79,20 +107,20 @@ pub(crate) fn report(args: &[String]) -> Result<(), String> {
     if lines.is_empty() {
         out.push_str("  nothing\n");
     }
-    print!("{out}");
-    Ok(())
+    Ok(out)
 }
 
 /// Puts an archived question to the books as they stood, and says whether
 /// they give the archived answer.
-pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
-    let (path, notary) = archive_and_notary(args)?;
-    let wanted =
-        flag(args, "--entry").ok_or("--entry says which answer; a receipt calls it `index`")?;
+pub(crate) fn reproduce(args: &Args) -> Result<(), String> {
+    let (path, notary) = (args.word("which archive?")?, args.notary()?);
+    let wanted = args
+        .flag("--entry")
+        .ok_or("--entry says which answer; a receipt calls it `index`")?;
     let wanted: u64 = wanted
         .parse()
         .map_err(|_| format!("--entry wants a number, got `{wanted}`"))?;
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = read_bytes(path)?;
     let audit = archive::audit(&bytes, &notary).map_err(|e| format!("{path}: {e}"))?;
     let Archived {
         key,
@@ -126,7 +154,7 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
     // Only a list of transactions shows pseudonyms, and only the operator
     // holds the key they are made with.
     let pseudonyms = if question.tool == Tool::Transactions {
-        seed(args, "LAICAI_PSEUDONYM_SEED", DEMO_PSEUDONYMS)?
+        args.seed("LAICAI_PSEUDONYM_SEED", DEMO_PSEUDONYMS)?
     } else {
         [0; 32]
     };
@@ -181,10 +209,10 @@ pub(crate) fn reproduce(args: &[String]) -> Result<(), String> {
 }
 
 /// The office and the whole journal, which must be of that office.
-fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
-    let path = flag(args, "--journal").ok_or("--journal is required")?;
+pub(crate) fn books(args: &Args) -> Result<(World, Vec<Command>), String> {
+    let path = args.flag("--journal").ok_or("--journal is required")?;
     let (mut world, setup, whose) = office(args)?;
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+    let bytes = read_bytes(path)?;
     // On a copy in memory, so that a torn tail is reported by whoever
     // owns the file and not cut off here.
     let (_, found) = Journal::open(MemStorage { bytes }).map_err(|e| format!("{path}: {e}"))?;
@@ -198,11 +226,11 @@ fn books(args: &[String]) -> Result<(World, Vec<Command>), String> {
 /// The question `key` stands for: the one spelled out, or the first
 /// that asks some tool about some client with no arguments.
 fn question(
-    args: &[String],
+    args: &Args,
     world: &World,
     key: &laicai_core::Digest,
 ) -> Result<Option<Question>, String> {
-    let arguments = match flag(args, "--arguments") {
+    let arguments = match args.flag("--arguments") {
         None => json!({}),
         Some(text) => serde_json::from_str(text).map_err(|e| format!("--arguments: {e}"))?,
     };
@@ -210,7 +238,7 @@ fn question(
         Some(cell) => vec![cell],
         None => world.clients.keys().copied().collect(),
     };
-    let tools = match flag(args, "--tool") {
+    let tools = match args.flag("--tool") {
         Some(name) => vec![Tool::from_name(name).ok_or_else(|| format!("no tool named `{name}`"))?],
         None => Tool::ALL.to_vec(),
     };
@@ -221,18 +249,13 @@ fn question(
             cell,
             tool,
             arguments: arguments.clone(),
+            salt: None,
         })
         .find(|question| question.is(key)))
 }
 
-fn cell(args: &[String]) -> Result<Option<CellId>, String> {
-    flag(args, "--cell")
-        .map(|_| {
-            u32::try_from(number(args, "--cell", 0)?)
-                .map(CellId)
-                .map_err(|_| "--cell is too large".to_owned())
-        })
-        .transpose()
+pub(crate) fn cell(args: &Args) -> Result<Option<CellId>, String> {
+    Ok(args.number("--cell")?.map(CellId))
 }
 
 /// What a line counts, and its two balances written out.
@@ -254,14 +277,6 @@ fn describe(world: &World, line: &Line) -> (String, String, String) {
         .map_or("an instrument not on file", |i| i.name.as_str());
     let units = |n| Units(n).to_string();
     (format!("{name}{keeper}"), units(line.then), units(line.now))
-}
-
-/// A date that exists, `yyyy-mm-dd`, as `yyyymmdd`.
-pub(crate) fn day(text: &str) -> Option<u32> {
-    match laicai_seal::claims::dates(text).as_slice() {
-        [(span, date)] if *span == (0..text.len()) && text.contains('-') => Some(*date),
-        _ => None,
-    }
 }
 
 /// A reading of the book's clock, which a server keeps in Unix seconds:

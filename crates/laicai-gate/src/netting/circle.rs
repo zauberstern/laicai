@@ -1,34 +1,28 @@
-//! A circle of parties who owe each other, kept in a book.
+//! A circle of parties who owe each other, kept in a book, in one cell.
 //!
-//! * **A debt that is open is one open reservation,** from what its debtor
-//!   owes to what its creditor is owed. The reservation carries the debt's
-//!   number, so the book alone says what is owed ([`Circle::open_debts`]).
-//! * **A clearing is one linked chain, or several that are each fair.** A
-//!   chain settles as much of each debt as is cancelled and reserves the
-//!   rest again under the same number. Then every party's own two sides are
-//!   set against each other: what it is let off is paid with what it lets
-//!   others off, and with cash for the difference if it said it would bring
-//!   some. A clearing too long for one chain is split into whole loops
-//!   ([`split`]), so that the book is fair after every chain of it.
-//! * **The book holds a clearing to what was settled.** Neither side of a
-//!   party may be set off for more than was settled there, so a chain that
-//!   sets off too much is refused whole. One that sets off too little
-//!   leaves a side of somebody uneven, which [`Circle::check`] sees: it is
-//!   asked on a copy of the book before a clearing is written, and again
-//!   whenever the book is opened. After a clearing both sides of everybody
-//!   stand at nought.
-//!
-//! All of a circle is in one cell, because value never crosses cells.
+//! - **An open debt is one open reservation** with the debt's number, so the
+//!   book alone says what is owed ([`Circle::open_debts`]).
+//! - **A clearing is one linked chain, or several that are each fair**
+//!   ([`split`]). A chain settles what is cancelled of each debt, reserves
+//!   the rest again, and sets every party's two sides against each other,
+//!   with cash for a difference.
+//! - **The book holds a clearing to what was settled.** It refuses a chain
+//!   that sets off too much. One that sets off too little leaves a side
+//!   uneven, which [`Circle::check`] sees on a copy before a clearing is
+//!   written, and whenever the book is opened.
 
 use core::fmt;
 use std::collections::BTreeMap;
 
 use laicai_book::{Account, Book, Command, Ledger, Transfer, code as account};
-use laicai_core::{AccountId, CellId, Currency, Digest, Domain, TransferId};
+use laicai_core::{AccountId, CellId, Currency, Digest, Domain, TransferId, day_number};
 use laicai_flow::{Action, Actor, Circumstances, Policy};
 
 use super::certificate::{Clearing, Fault, Total, verify};
-use super::{Debt, Part, Purse, Unfit, Unsplit, clear, split};
+use super::{
+    Debt, Failed, Part, Purse, Settled, Unfit, Unsplit, clear, fails, just_enough, lend,
+    oldest_first, reach, settle, split, verify_oldest,
+};
 use crate::chart;
 
 /// The codes a circle writes into the book.
@@ -80,6 +74,23 @@ pub struct Owed {
     pub amount: u64,
     /// Since when (`yyyymmdd`).
     pub since: u32,
+}
+
+/// What cash from outside would do; see [`Circle::helps`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Helps {
+    /// By party: how many debts the first unit it brings would go through.
+    /// The cash of whoever is not here would cancel nothing.
+    pub first: BTreeMap<u32, u32>,
+    /// What is cancelled if nobody brings any.
+    pub without: Total,
+    /// What is cancelled if everybody asked about does.
+    pub with: Total,
+    /// Who brings how much, or is lent how much.
+    pub cash: BTreeMap<u32, u64>,
+    /// By party that brings its own: what is cancelled if only all the
+    /// others do.
+    pub beside: BTreeMap<u32, Total>,
 }
 
 /// What is wrong with a book that should hold a circle.
@@ -223,6 +234,127 @@ impl Circle {
         }
     }
 
+    /// The fewest payments that would settle everything open, if everybody
+    /// agreed to deal with others than they did. Nothing if one of them would
+    /// be more than can be counted.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle.
+    pub fn settled(&self, book: &Book) -> Result<Option<Settled>, Broken> {
+        let mut net: BTreeMap<u32, i128> = BTreeMap::new();
+        for (debt, _) in self.open_debts(book)?.values() {
+            *net.entry(debt.from).or_default() += i128::from(debt.amount);
+            *net.entry(debt.to).or_default() -= i128::from(debt.amount);
+        }
+        Ok(settle(&net))
+    }
+
+    /// What comes of it if party `first` pays nothing. Everybody is taken to
+    /// have just enough as long as everybody pays, and `more` on top.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle.
+    pub fn if_fails(
+        &self,
+        book: &Book,
+        first: u32,
+        more: &BTreeMap<u32, u64>,
+    ) -> Result<Failed, Broken> {
+        let open = self.open_debts(book)?.into_values();
+        let debts: Vec<Owed> = open.map(|(debt, _)| debt).collect();
+        let question = Question::of(&debts, &[]);
+        let mut own = just_enough(question.parties(), &question.debts);
+        for (own, party) in own.iter_mut().zip(&question.parties) {
+            *own = own.saturating_add(more.get(party).copied().unwrap_or(0));
+        }
+        let Ok(first) = question.parties.binary_search(&first) else {
+            return Ok(Failed {
+                whole: true,
+                ..Failed::default()
+            });
+        };
+        let first = [u32::try_from(first).unwrap_or(u32::MAX)];
+        // More than can be counted is not come to rest.
+        let found = fails(question.parties(), &question.debts, &own, &first);
+        let found = found.unwrap_or_default();
+        let name = |of: BTreeMap<u32, u64>| {
+            let named = of.into_iter();
+            named
+                .map(|(at, n)| (question.parties[at as usize], n))
+                .collect()
+        };
+        Ok(Failed {
+            cannot_pay: name(found.cannot_pay),
+            lost: name(found.lost),
+            at_most: found.at_most,
+            whole: found.whole,
+        })
+    }
+
+    /// What cash from outside would add to the most that can be cancelled:
+    /// for everybody the first unit of it, and what these parties would bring,
+    /// together and each beside the others; or whom to lend a sum so that it
+    /// cancels the most. Nothing is proposed.
+    ///
+    /// # Errors
+    ///
+    /// The book does not hold a sound circle, the debts are too large to
+    /// count, or somebody in `cash` is a stranger or brings none.
+    pub fn helps(
+        &self,
+        book: &Book,
+        cash: &BTreeMap<u32, u64>,
+        lent: Option<u64>,
+    ) -> Result<Helps, NotProposed> {
+        let stranger = |party: &&u32| book.account(self.owes(**party)).is_none();
+        if let Some(party) = cash.keys().find(stranger) {
+            return Err(NotProposed::Cash(*party));
+        }
+        let open = self.open_debts(book).map_err(NotProposed::Broken)?;
+        let debts: Vec<Owed> = open.into_values().map(|(debt, _)| debt).collect();
+        let with = |cash: &[(u32, u64)]| {
+            let question = Question::of(&debts, cash);
+            let (parties, purses) = (question.parties(), &question.purses);
+            let unfit = |unfit| match unfit {
+                Unfit::Purse(at) => NotProposed::Cash(cash[at].0),
+                Unfit::Debt(_) | Unfit::TooMuch => NotProposed::TooMuch,
+            };
+            let clearing = clear(parties, &question.debts, purses).map_err(unfit)?;
+            let total = verify(parties, &question.debts, purses, &clearing);
+            let total = total.map_err(NotProposed::Unproven)?;
+            Ok((question, clearing, total))
+        };
+        let (question, clearing, without) = with(&[])?;
+        let first = reach(question.parties(), &question.debts, &clearing);
+        let first = first.map_err(NotProposed::Unproven)?;
+        let first = question.parties.iter().copied().zip(first);
+        let mut all: Vec<(u32, u64)> = cash.iter().map(|(p, cash)| (*p, *cash)).collect();
+        if let Some(sum) = lent {
+            let hands = lend(question.parties(), &question.debts, sum);
+            let hands = hands.map_err(|unfit| match unfit {
+                Unfit::Purse(_) => NotProposed::NothingLent,
+                Unfit::Debt(_) | Unfit::TooMuch => NotProposed::TooMuch,
+            })?;
+            all = question.parties.iter().copied().zip(hands).collect();
+            all.retain(|(_, cash)| *cash > 0);
+        }
+        let mut beside = BTreeMap::new();
+        // Whoever is lent to would not be if another were not there.
+        for (party, _) in all.iter().filter(|_| lent.is_none()) {
+            let others: Vec<_> = all.iter().filter(|(p, _)| p != party).copied().collect();
+            beside.insert(*party, with(&others)?.2);
+        }
+        Ok(Helps {
+            first: first.filter(|(_, debts)| *debts > 0).collect(),
+            without,
+            with: with(&all)?.2,
+            beside,
+            cash: all.into_iter().collect(),
+        })
+    }
+
     /// Every clearing `book` has had here, oldest first; see
     /// [`Proposal::id`].
     #[must_use]
@@ -244,6 +376,48 @@ impl Circle {
         by: &Actor,
         cash: &BTreeMap<u32, u64>,
     ) -> Result<Proposal, NotProposed> {
+        self.work_out(policy, book, by, cash, (None, false))
+    }
+
+    /// Like [`Circle::propose`], without cash: of all clearings that cancel
+    /// as much, the one that cancels the oldest debts ([`oldest_first`]).
+    pub fn propose_oldest_first(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+    ) -> Result<Proposal, NotProposed> {
+        self.work_out(policy, book, by, &BTreeMap::new(), (None, true))
+    }
+
+    /// Proposes to set off what a failed party and each other party owe each
+    /// other, and touches no debt between two others.
+    ///
+    /// Insolvency law in many places lets the same two set off their debts;
+    /// netting around loops through others may be contested. Whether it holds
+    /// here is for a lawyer, and the clearing waits for a person like any
+    /// other.
+    pub fn close_out(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        party: u32,
+    ) -> Result<Proposal, NotProposed> {
+        if book.account(self.owes(party)).is_none() {
+            return Err(NotProposed::Stranger(party));
+        }
+        self.work_out(policy, book, by, &BTreeMap::new(), (Some(party), false))
+    }
+
+    fn work_out(
+        &self,
+        policy: &Policy,
+        book: &Book,
+        by: &Actor,
+        cash: &BTreeMap<u32, u64>,
+        (closes_out, oldest): (Option<u32>, bool),
+    ) -> Result<Proposal, NotProposed> {
         let verdict = policy.decide(
             by,
             Action::ProposeBooking,
@@ -254,13 +428,16 @@ impl Circle {
             return Err(NotProposed::Denied(verdict.because));
         }
         let open = self.open_debts(book).map_err(NotProposed::Broken)?;
-        let debts: Vec<Owed> = open.into_values().map(|(debt, _)| debt).collect();
+        let debts = open.into_values().map(|(debt, _)| debt);
+        let debts: Vec<Owed> = debts.filter(|d| is_about(d, closes_out)).collect();
         let mut proposal = Proposal {
             circle: *self,
+            closes_out,
             by: by.clone(),
             debts,
             cash: cash.iter().map(|(party, cash)| (*party, *cash)).collect(),
             clearing: Clearing::default(),
+            oldest: None,
         };
         let question = proposal.question();
         let unfit = |unfit| match unfit {
@@ -273,6 +450,11 @@ impl Circle {
         }
         proposal.clearing =
             clear(question.parties(), &question.debts, &question.purses).map_err(unfit)?;
+        if oldest {
+            let (parties, days) = (question.parties(), proposal.days());
+            let seconds = oldest_first(parties, &question.debts, &days, &mut proposal.clearing);
+            proposal.oldest = Some(seconds.map_err(unfit)?);
+        }
         // The checker's word and not the solver's.
         let total = proposal.verify().map_err(NotProposed::Unproven)?;
         if total.cleared == 0 {
@@ -290,21 +472,32 @@ impl Circle {
     }
 }
 
+/// Whether a clearing that closes out this party, or none, is about a debt.
+fn is_about(debt: &Owed, closes_out: Option<u32>) -> bool {
+    closes_out.is_none_or(|party| debt.from == party || debt.to == party)
+}
+
 /// A clearing somebody proposes: everything that was open, how much of each
 /// debt to cancel, and the proof that this is the most.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Proposal {
     /// Whose debts.
     pub circle: Circle,
+    /// The party it closes out, if it is about only what that one owes and
+    /// is owed.
+    pub closes_out: Option<u32>,
     /// Who proposes it.
     pub by: Actor,
-    /// Every debt that was open, by number.
+    /// Every debt that was open and that it is about, by number.
     pub debts: Vec<Owed>,
     /// Who said they would bring how much cash, by party.
     pub cash: Vec<(u32, u64)>,
     /// What is cancelled, debt by debt; who pays, in the order of `cash`;
     /// who is paid, in the order of [`Proposal::parties`].
     pub clearing: Clearing,
+    /// If it is the one that cancels the oldest debts, the levels that
+    /// prove it, by party ([`verify_oldest`]).
+    pub oldest: Option<Vec<i64>>,
 }
 
 /// The debts of a proposal with parties numbered without gaps.
@@ -314,7 +507,38 @@ struct Question {
     purses: Vec<Purse>,
 }
 
+/// Everybody who owes, is owed or brings cash, in order.
+fn parties(debts: &[Owed], cash: &[(u32, u64)]) -> Vec<u32> {
+    let ends = debts.iter().flat_map(|d| [d.from, d.to]);
+    let mut all: Vec<u32> = ends.chain(cash.iter().map(|(p, _)| *p)).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 impl Question {
+    fn of(debts: &[Owed], cash: &[(u32, u64)]) -> Question {
+        let parties = parties(debts, cash);
+        let place = |party: u32| {
+            let at = parties.binary_search(&party).unwrap_or(usize::MAX);
+            u32::try_from(at).unwrap_or(u32::MAX)
+        };
+        let debts = debts.iter().map(|d| Debt {
+            from: place(d.from),
+            to: place(d.to),
+            amount: d.amount,
+        });
+        let purses = cash.iter().map(|(party, cash)| Purse {
+            party: place(*party),
+            cash: *cash,
+        });
+        Question {
+            debts: debts.collect(),
+            purses: purses.collect(),
+            parties,
+        }
+    }
+
     fn parties(&self) -> u32 {
         u32::try_from(self.parties.len()).unwrap_or(u32::MAX)
     }
@@ -345,41 +569,36 @@ impl Proposal {
     /// Everybody who owes, is owed or brings cash, in order.
     #[must_use]
     pub fn parties(&self) -> Vec<u32> {
-        let ends = self.debts.iter().flat_map(|d| [d.from, d.to]);
-        let mut all: Vec<u32> = ends.chain(self.cash.iter().map(|(p, _)| *p)).collect();
-        all.sort_unstable();
-        all.dedup();
-        all
+        parties(&self.debts, &self.cash)
     }
 
     fn question(&self) -> Question {
-        let parties = self.parties();
-        let place = |party: u32| {
-            let at = parties.binary_search(&party).unwrap_or(usize::MAX);
-            u32::try_from(at).unwrap_or(u32::MAX)
-        };
-        let debts = self.debts.iter().map(|d| Debt {
-            from: place(d.from),
-            to: place(d.to),
-            amount: d.amount,
-        });
-        let purses = self.cash.iter().map(|(party, cash)| Purse {
-            party: place(*party),
-            cash: *cash,
-        });
-        Question {
-            debts: debts.collect(),
-            purses: purses.collect(),
-            parties,
-        }
+        Question::of(&self.debts, &self.cash)
     }
 
-    /// Whether it is fair and the most there is; see [`verify`]. This asks
+    /// Whether it is fair and the most there is, and cancels the oldest
+    /// debts if it says so; see [`verify`] and [`verify_oldest`]. This asks
     /// nobody's word, the proposer's included.
     pub fn verify(&self) -> Result<Total, Fault> {
         let question = self.question();
         let (debts, purses) = (&question.debts, &question.purses);
-        verify(question.parties(), debts, purses, &self.clearing)
+        match &self.oldest {
+            None => verify(question.parties(), debts, purses, &self.clearing),
+            // That proof is of clearings without cash.
+            Some(_) if !purses.is_empty() => Err(Fault::Shape),
+            Some(seconds) => {
+                let (parties, days) = (question.parties(), self.days());
+                verify_oldest(parties, debts, &days, &self.clearing, seconds)
+            }
+        }
+    }
+
+    /// How many days longer than the newest of them each debt is owed.
+    fn days(&self) -> Vec<u32> {
+        let numbers = self.debts.iter().map(|d| day_number(d.since));
+        let numbers: Vec<u32> = numbers.collect();
+        let newest = numbers.iter().copied().max().unwrap_or(0);
+        numbers.into_iter().map(|n| newest - n).collect()
     }
 
     /// What it does for each party, by party.
@@ -491,8 +710,23 @@ impl Proposal {
             Actor::Agent { id, .. } => (0, id),
             Actor::Human { id, .. } => (1, id),
         };
+        if let Some(seconds) = &self.oldest {
+            // No kind of actor, so a digest without this never reads as one
+            // with it.
+            put(2);
+            put(count(seconds.len()));
+            for level in seconds {
+                put(level.cast_unsigned());
+            }
+        }
         put(kind);
         hasher.update(name.as_bytes());
+        // Said only of those that do, so that the others are known by what
+        // they always were. A name has no byte like the first.
+        if let Some(party) = self.closes_out {
+            hasher.update(&[0xff]);
+            hasher.update(&party.to_le_bytes());
+        }
         Digest(*hasher.finalize().as_bytes())
     }
 }
@@ -506,6 +740,10 @@ pub enum NotProposed {
     Broken(Broken),
     /// This party is not in the circle, or offers nothing.
     Cash(u32),
+    /// A sum to lend is nothing.
+    NothingLent,
+    /// This party is not in the circle, and cannot be closed out.
+    Stranger(u32),
     /// The debts add up to more than can be cleared at once.
     TooMuch,
     /// One loop of it alone would take this many transfers, more than
@@ -551,7 +789,7 @@ pub fn approve(
 ) -> Result<Approved, NotApproved> {
     let why = Circumstances {
         proposer: Some(proposal.by.clone()),
-        steered_by_untrusted: false,
+        shaped_by: [].into(),
         reviewed: true,
     };
     let verdict = policy.decide(approver, Action::PostBooking, proposal.circle.cell, &why);
@@ -618,21 +856,21 @@ impl Approved {
             amount: *left,
             ..*debt
         });
-        if !open.values().map(|(debt, _)| *debt).eq(rest) {
+        let now = open.values().map(|(debt, _)| *debt);
+        if !now.filter(|d| is_about(d, proposal.closes_out)).eq(rest) {
             return Err(NotApproved::Outdated);
         }
         proposal.verify().map_err(NotApproved::Unproven)?;
         Ok((open, left))
     }
 
-    /// The next chain of the clearing that the book does not have, dated
-    /// `effective`. The book takes all of a chain or none, and is fair
-    /// after each. Ask again until [`Approved::is_booked`].
+    /// The next chain of the clearing that the book does not have. The book
+    /// takes all of a chain or none, and is fair after each. Ask again until
+    /// [`Approved::is_booked`].
     ///
     /// # Errors
     ///
-    /// All of it is booked, or what is owed is no longer what it was
-    /// worked out from.
+    /// All of it is booked, or what is owed has changed since.
     pub fn chain(&self, book: &Book, now: u64, effective: u32) -> Result<Command, NotApproved> {
         let booked = self.booked(book);
         let Some(part) = self.parts.get(booked) else {
@@ -644,7 +882,7 @@ impl Approved {
         let mut transfers: Vec<Transfer> = Vec::new();
         let mut add = |leg: Transfer| {
             let id = leg_id(&mark, booked, transfers.len());
-            transfers.push(Transfer { id, ..leg }.linked());
+            transfers.push(Transfer { id, ..leg });
         };
         let blank = TransferId(0);
         for (at, cancelled) in &part.cleared {
@@ -685,11 +923,10 @@ impl Approved {
             pay(circle.outside(), debtor, side.pays, code::CASH);
             pay(creditor, circle.outside(), side.is_paid, code::CASH);
         }
-        if let Some(last) = transfers.last_mut() {
-            last.flags.linked = false;
-        }
-        let now = now.max(book.clock());
-        Ok(Command::CreateTransfers { now, transfers })
+        Ok(Command::CreateTransfers {
+            now: now.max(book.clock()),
+            transfers: Transfer::chain(transfers),
+        })
     }
 }
 
@@ -710,11 +947,9 @@ fn batches<T: Clone>(book: &Book, now: u64, rows: &[T]) -> impl Iterator<Item = 
 /// The id of one transfer of a clearing: nothing else has the digest.
 fn leg_id(mark: &Digest, part: usize, leg: usize) -> TransferId {
     let mark = u128::from_le_bytes(*mark.0.first_chunk().unwrap_or(&[0; 16]));
-    // A chain has no more legs than `MAX_CHAIN`, which twenty bits count.
-    // Only the first leg of the first chain is number nought: that is how
-    // a clearing is told from its later chains. Those count from one and
-    // have the digest plus their own number, which no other clearing has
-    // either. A clearing of one chain has the ids it always had.
+    // Only the first leg of the first chain is number nought, which tells a
+    // clearing from its later chains. Those count from one, within the twenty
+    // bits `MAX_CHAIN` needs, and add their own number to the digest.
     let later = usize::from(part > 0);
     let mark = (mark >> 22).wrapping_add(part as u128) << 22 >> 22;
     TransferId(0b10 << 126 | mark << 20 | (leg + later) as u128)
@@ -739,6 +974,8 @@ impl fmt::Display for NotProposed {
             NotProposed::Cash(party) => {
                 write!(f, "party {party} is not in the circle, or offers no cash")
             }
+            NotProposed::NothingLent => f.write_str("there is nothing to lend"),
+            NotProposed::Stranger(party) => write!(f, "there is no party {party} in the circle"),
             NotProposed::TooMuch => f.write_str("the debts add up to more than can be counted"),
             NotProposed::TooLong(n) => write!(
                 f,

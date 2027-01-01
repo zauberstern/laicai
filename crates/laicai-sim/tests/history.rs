@@ -196,6 +196,7 @@ fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
     assert_eq!(recorded.len(), 1);
     let (at, bytes, digest) = &recorded[0];
     assert_eq!(*bytes, *at as u64);
+    assert_eq!(archive::signed_prefix(&office.log[..*at]), *at);
     let mut written = archive::Written::default();
     written.add(&office.log[..*at]);
     assert_eq!(written.so_far().digest.to_hex(), *digest);
@@ -203,15 +204,27 @@ fn a_long_log_records_its_own_digest_and_still_shows_any_damage() {
     // The digest goes on over a restart where it left off.
     let (mut again, _) = start(&office.log, office.journal(), office.files(), false).unwrap();
     assert_eq!(again.log, office.log);
+    // From here on as a server answers, which leaves the signing to the
+    // flush.
+    let nav = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": { "name": "nav", "arguments": {} } });
     for _ in 0..1100 {
-        again.gateway.call(Tool::Nav, &json!({})).unwrap();
+        assert!(again.gateway.reply(&nav).is_some());
         again.flush();
     }
     let recorded = sums(&again.log);
     assert_eq!(recorded.len(), 2);
-    let (at, _, digest) = &recorded[1];
+    // Here it stands in the middle of a flush, behind a head and the entry
+    // that says so.
+    let (at, bytes, digest) = &recorded[1];
+    let summed = usize::try_from(*bytes).unwrap();
+    assert_eq!(archive::signed_prefix(&again.log[..summed]), summed);
+    let (key, more) = archive::more();
+    let mut between = Vec::new();
+    archive::write_entry(&mut between, &key, more);
+    assert_eq!(again.log[summed..*at], between);
     let mut written = archive::Written::default();
-    written.add(&again.log[..*at]);
+    written.add(&again.log[..summed]);
     assert_eq!(written.so_far().digest.to_hex(), *digest);
 
     for at in (0..again.log.len()).step_by(again.log.len() / 40) {
@@ -460,4 +473,77 @@ fn a_proposal_gives_way_as_well_when_the_start_is_at_a_checkpoint() {
     assert_eq!(again.gateway.reserved(), [40]);
     assert_eq!(gave_way(&again), 1);
     assert_eq!(again.digest(), second.digest());
+}
+
+/// What is booked leaves the memory for the disk, and is booked all the
+/// same.
+#[test]
+fn a_movement_booked_long_ago_is_not_booked_again() {
+    let three_banks = include_str!("../../../examples/three-banks.json");
+    let movements = include_str!("../../../examples/inbox/nordsee-20261223-movements.fin");
+    let loaded = office::load(three_banks).unwrap();
+    let (mut o, _) = start_as(loaded, 2, &[], &[], MemFiles::default(), false).unwrap();
+    o.gateway.receive(movements).unwrap();
+    let listed = o
+        .gateway
+        .call(Tool::Transactions, &json!({ "limit": 1 }))
+        .unwrap();
+    let file = &listed["data"]["documents"][0]["document"];
+    let plan = |id: u64| {
+        json!({
+            "steps": [
+                { "name": "file", "tool": "read_document",
+                  "arguments": { "document": file, "movement": 1 } },
+                { "name": "booking", "tool": "propose_booking", "arguments": {
+                    "id": id, "custodian": 2,
+                    "reading": { "$from": "file", "at": "/reading" },
+                    "evidence": { "$from": "file", "at": "/evidence" },
+                } },
+            ],
+            "return": ["booking"],
+        })
+    };
+    let propose = |o: &mut Office, id: u64| {
+        let said = o.gateway.call(Tool::RunPlan, &plan(id)).unwrap();
+        o.flush();
+        said["data"]["results"][0]["data"].clone()
+    };
+    assert_eq!(propose(&mut o, 1)["status"], "reserved");
+    o.approve(1);
+    let first = laicai_core::TransferId((u128::from(ADLER.0) << 80) | (1 << 16) | 1);
+    for id in 2..40 {
+        let fee = json!({ "kind": "fee", "currency": "EUR", "amount": format!("{id}.00"),
+            "effective": "2026-12-23" });
+        let args = json!({ "id": id, "custodian": 2, "reading": fee });
+        let said = o.gateway.call(Tool::ProposeBooking, &args).unwrap();
+        assert_eq!(said["data"]["status"], "reserved", "{said}");
+        o.approve(id);
+    }
+    assert!(o.gateway.book().pending_state(first).is_none());
+    let again = propose(&mut o, 40);
+    assert_eq!(again["status"], "refused", "{again}");
+}
+
+#[test]
+fn what_was_booked_long_ago_is_shown_and_a_book_that_cannot_be_read_says_so() {
+    let (mut o, _) = start(&[], &[], MemFiles::default(), false).unwrap();
+    o.book(1, 5_00);
+    for id in 2..40 {
+        o.book(id, 600 + id);
+    }
+    let first = laicai_core::TransferId((u128::from(ADLER.0) << 80) | (1 << 16) | 1);
+    assert!(o.gateway.book().pending_state(first).is_none());
+    o.propose(40, 5_00);
+    let before = |o: &mut Office| {
+        let shown = o.gateway.show(ADLER, "ben");
+        shown[0]["completes"]["booked_before"].clone()
+    };
+    // With the disk gone nobody is told that there is nothing.
+    let files = std::mem::take(&mut *o.history.files());
+    let found = before(&mut o);
+    assert_eq!(found["all_bookings_read"], false, "{found}");
+    *o.history.files() = files;
+    let found = before(&mut o);
+    assert_eq!(found["all_bookings_read"], true, "{found}");
+    assert_eq!(found["bookings"][0]["reservation"], 1, "{found}");
 }

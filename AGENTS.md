@@ -19,8 +19,14 @@ architecture and its reasons: `docs/design/0001-architecture.md`.
 - `make verify` before the pull request if the change touches book, gate,
   flow, seal or wire. Commit first: `make gates` plants defects in the
   tree and takes them out again
+- `make fuzz` after touching anything that reads bytes from outside; a new
+  reader goes into `crates/laicai-sim/tests/strangers/readers.rs`
+- `make crowd` after touching what lies between a socket and the gateway: the
+  queue, syncs, replicas, restarts
 - `scripts/prove.sh <crate>` after touching code with a `proofs.rs` beside
-  it (core, book, seal); it needs Kani and says how to get it
+  it (core, book, seal, gate, market) or a policy (flow); it needs Kani or
+  cvc5 and says how to get them. A new proof says with `kani::cover!` what it
+  reaches
 - `cargo run -p laicai -- demo` to see the whole thing work
 
 ## Done means
@@ -34,8 +40,8 @@ this before. `finishing-a-change` is the list.
 - Floats are a compile error. Use `Money`, `Rate`, `Units`, `Ppb`.
 - Anything the simulator drives must be deterministic: time and
   randomness are arguments, collections that are iterated are ordered.
-- Changing what laicai promises means changing `docs/INVARIANTS.md` in
-  the same change, with the test that holds the new promise.
+- Changing what laicai promises means changing its page in
+  `docs/invariants/` in the same change, with the test that holds the new promise.
 - Fixture data is fictional. Never put a real person's or company's data
   in the repository.
 - A gate is never edited to get to green. `scripts/hooks/gate-lock.sh`
@@ -46,9 +52,8 @@ this before. `finishing-a-change` is the list.
 
 - One branch, one worktree, one concern. Merge main often; never rebase a
   branch someone else has pulled.
-- Decision numbers, the CHANGELOG and `docs/INVARIANTS.md` are where
-  branches collide. Take a decision number last, just before the pull
-  request.
+- Decision numbers and the CHANGELOG are where branches collide. Take a
+  decision number last, just before the pull request.
 - A change to a crate's public types that another branch may be using goes
   to main first, alone and small.
 

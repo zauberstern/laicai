@@ -1,0 +1,13 @@
+{
+  "laicai_patterns": 1,
+  "patterns": [
+    {
+      "name": "through a mule",
+      "within": 86400,
+      "payments": [
+        { "from": "sender", "to": "mule", "at_least": 100000 },
+        { "from": "mule", "to": "taker", "within": 3600, "share_millionths": [900000, 1000000] }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 //! A file that says what funds hold, as a fund files it once a quarter and
-//! files again when it was wrong.
+//! again when it was wrong.
 //!
 //! ```text
 //! date;fund;isin;weight
@@ -7,16 +7,11 @@
 //! 2026-09-30;DE000EUF1003;DE000ALP0012;0,25
 //! ```
 //!
-//! The date is the day the fund held this. A later day takes the place of
-//! an earlier one and never the other way round, whichever file comes
-//! first; a second file for the same day is a correction of the first.
-//!
-//! A weight is a share of the fund, as in the office file: 0.30 is thirty
-//! percent. The columns are parted as in a file of prices, and between
-//! semicolons a weight may have a decimal comma. All the lines for a fund
-//! together are what it holds from then on, whatever it held before; a
-//! fund the file does not name keeps what it had. What a fund's lines
-//! leave out of the whole is reported as unmapped, never guessed.
+//! The latest date counts, whichever file comes first, and a second file for
+//! the same day corrects the first. 0.30 is thirty percent; between
+//! semicolons a weight may have a decimal comma. A fund's lines together are
+//! all it holds from then on, and what they leave out of the whole is
+//! unmapped. A fund the file does not name keeps what it had.
 //!
 //! A file is read whole or not at all, and the reason names the line.
 

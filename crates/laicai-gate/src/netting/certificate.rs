@@ -1,28 +1,21 @@
 //! Checks a clearing without trusting whoever worked it out.
 //!
-//! Two questions are asked of it. Is it *fair*: does everybody's net
-//! position stay where it was, with no debt cancelled beyond its amount and
-//! no cash asked for beyond what was offered? And is it *the most*: could
-//! anybody have cancelled more? The first is a sum per party. The second
-//! would mean searching again, but for the [`Certificate`].
+//! Is it *fair*? A sum per party says: nobody's net position moves, no debt
+//! is cancelled beyond its amount, no more cash is asked for than was
+//! offered. Is it *the most*? For that the [`Certificate`] puts every party
+//! on a level such that
 //!
-//! The certificate puts every party on a level such that
+//! - a debt with something still open climbs at least one level, from the one
+//!   who owes to the one who is owed, and
+//! - a debt with something cancelled climbs at most one.
 //!
-//! * a debt with something still open climbs at least one level, from the
-//!   one who owes to the one who is owed, and
-//! * a debt with something cancelled climbs at most one.
-//!
-//! Now take any other fair clearing. What it cancels beyond this one, less
-//! what this one cancels beyond it, runs in loops. Going once round a loop
-//! climbs as far as it falls. Every debt it cancels more of climbs one or
-//! more, and every debt it cancels less of, walked backwards, falls one or
-//! less. So a loop can cancel no more units of debt than it gives back, and
-//! no clearing cancels more than this one. This is the duality of linear
-//! programming, with the levels as prices.
+//! Take any other fair clearing. Where the two differ they differ in loops,
+//! and a loop climbs as far as it falls. Every debt it cancels more of climbs
+//! one or more, every debt it cancels less of falls one or less, so no loop
+//! gains. This is the duality of linear programming, with levels for prices.
 //!
 //! Cash is one more party, the world outside, reached without climbing.
-//! Between clearings that cancel the same, `raised` proves in the same way
-//! that none needs less cash.
+//! `raised` proves likewise that no clearing as large needs less of it.
 
 use super::{Debt, Purse, Unfit};
 

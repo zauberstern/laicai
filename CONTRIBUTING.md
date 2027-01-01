@@ -1,7 +1,8 @@
 # Contributing
 
-Thank you for being here. laicai guards other people's money, so the bar
-is high, but the path is short.
+Thank you for being here. laicai is ahead in [eight fields of nine](docs/BENCHMARKS.md) and
+still loses [six races](#races-laicai-loses), which are a good place to begin. It guards
+other people's money, so the bar is high, but the path is short.
 
 ## Where to start
 
@@ -19,6 +20,53 @@ code to look. Three kinds of help are always wanted and need no issue:
   books and is not in [`docs/INVARIANTS.md`](docs/INVARIANTS.md).
 
 Questions go to [Discussions](https://github.com/zauberstern/laicai/discussions).
+
+## Your first hour
+
+You need Rust; `rustup` fetches the right version by itself. Nothing else: no
+database, no keys, no account.
+
+```sh
+git clone https://github.com/zauberstern/laicai && cd laicai
+cargo run --release -p laicai -- demo     # builds for a few minutes, then see it work
+make quick                                # is everything green here?
+cargo run --release -p laicai -- sim --seed 7
+```
+
+Then break it on purpose. Turn a `>` round in `crates/laicai-book/src`, run
+`cargo test -p laicai-book` and see which promise objects. If none does, you
+have found your first contribution.
+
+| If you like | Look in | Start with |
+|---|---|---|
+| Accounting | `crates/laicai-gate`, `crates/laicai-book` | [money in two phases](docs/concepts/two-phases.md) |
+| Banks' file formats | `crates/laicai-wire/src/bank` | a fictional statement in `examples/inbox` |
+| Security | `crates/laicai-flow`, `crates/laicai/src/listen.rs` | [where we would attack it](docs/AUDIT.md) |
+| Cryptography | `crates/laicai-seal` | [the browser's receipt checker](site/verify.js) |
+| Making things fast | `crates/laicai-market` | [the judge that keeps a gain](.claude/skills/making-it-faster/SKILL.md) |
+| Breaking things | `crates/laicai-sim` | `make fuzz` |
+
+On your first pull request GitHub holds the checks until a maintainer starts
+them. `make quick` tells you most of what they will say.
+
+## Races laicai loses
+
+There are six races we still have not won. Everything you need to change that is
+here: the script, the data and the time to beat. Win one, and the benchmarks
+page changes, with your name in the changelog.
+
+| The race | The score today | Where to dig |
+|---|---|---|
+| **Busy markets.** Match and settle a day where a few instruments get nearly all the trades (futures, Kalshi, Hyperliquid's perpetuals). | `exchange-core`, with its new experimental engine, is 1.4 times as fast. | [`scripts/race-market`](scripts/race-market), and [why this one is hard](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) |
+| **The public matching benchmark.** Five made-up scenarios, one instrument, nothing settled. | lcv3 is 1.4 times as fast. We came last of four, with every answer right. | [`scripts/race-market`](scripts/race-market#the-public-benchmark), and [what we tried](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last) |
+| **Small groups.** Settle payments that wait for each other among only ten accounts. | The fastest rival, tidelock or unjam, is about 2.5 times as fast, and 3.8 times when there is more money about. We lost on all twenty days. | [`scripts/race-paying`](scripts/race-paying), and [the full results](docs/benchmarks/clearing.md#the-payment-day-raced) |
+| **Back from a crash.** Look up a few thousand balances right after a restart. | SQLite takes 10 milliseconds. We take 350. | [`scripts/race`](scripts/race), and [the full results](docs/benchmarks/ledger.md) |
+| **One core only.** Work out what every fund really owns, on a single processor core. | SciPy is 6% faster. | [`crates/laicai-lens`](crates/laicai-lens), and [the full results](docs/benchmarks/funds.md#funds-that-hold-each-other) |
+| **Beat the plain schedule on recent data.** Train an agent that trades better than simply buying a little every few seconds. | Ours is $3.10 a game ahead over thirty days of late 2026, where doing nothing does as well as the plan. In the newest week, 21 to 28 December, all three are level. | [`extensions/gym`](extensions/gym), and [what we tried](docs/benchmarks/gym.md) |
+
+Two rules: the answers have to stay the same, and [our automatic
+judge](.claude/skills/making-it-faster/SKILL.md) has to agree that it really got
+faster.
 
 ## Before you write code
 

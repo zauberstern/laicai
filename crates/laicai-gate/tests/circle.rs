@@ -539,3 +539,96 @@ proptest! {
         prop_assert_eq!(propose(&book, &[]), Err(NotProposed::Nothing));
     }
 }
+
+#[test]
+fn closing_out_a_party_sets_off_what_two_owe_each_other_and_touches_nobody_else() {
+    let debts = [
+        owed(1, 1, 2, 80),
+        owed(2, 2, 1, 30),
+        owed(3, 2, 3, 50),
+        owed(4, 3, 2, 50),
+        owed(5, 3, 1, 60),
+        owed(6, 1, 3, 90),
+    ];
+    let mut book = book(3, &debts);
+    let policy = Policy::shipped();
+    let proposal = CIRCLE.close_out(&policy, &book, &agent(), 1).unwrap();
+    assert_eq!(proposal.debts.len(), 4);
+    // 30 against 80 with one, 60 against 90 with the other, and nothing
+    // around the loop through all three.
+    assert_eq!(proposal.verify().unwrap().cleared, 180);
+    let whole = propose(&book, &[]).unwrap();
+    assert_ne!(proposal.digest(), whole.digest());
+    // Said of everybody, or of another, it is another proposal.
+    for closes_out in [None, Some(2)] {
+        let other = Proposal {
+            closes_out,
+            ..proposal.clone()
+        };
+        assert_ne!(other.digest(), proposal.digest());
+        assert_eq!(approved(&book, &other), Err(NotApproved::Outdated));
+    }
+
+    // What the others owe each other can change meanwhile. What the party
+    // owes cannot.
+    enter(&mut book, vec![CIRCLE.owe(&owed(7, 2, 3, 5))]);
+    let ready = approved(&book, &proposal).unwrap();
+    let mut later = book.clone();
+    enter(&mut later, vec![CIRCLE.owe(&owed(8, 1, 3, 5))]);
+    assert_eq!(approved(&later, &proposal), Err(NotApproved::Outdated));
+
+    let chain = ready.chain(&book, 9, TODAY).unwrap();
+    assert_eq!(book.execute(&chain), Reply::default());
+    let left = [
+        owed(1, 1, 2, 50),
+        owed(3, 2, 3, 50),
+        owed(4, 3, 2, 50),
+        owed(6, 1, 3, 30),
+        owed(7, 2, 3, 5),
+    ];
+    assert_eq!(open(&book), left);
+    assert_eq!(CIRCLE.check(&book), Ok(()));
+    let again = CIRCLE.close_out(&policy, &book, &agent(), 1);
+    assert_eq!(again, Err(NotProposed::Nothing));
+    let nobody = CIRCLE.close_out(&policy, &book, &agent(), 9);
+    assert_eq!(nobody, Err(NotProposed::Stranger(9)));
+}
+
+proptest! {
+    /// Whoever fails, what it and each other owe each other afterwards runs
+    /// one way and comes to the same, and every other debt is as it was.
+    #[test]
+    fn after_a_close_out_each_pair_owes_one_way(
+        debts in prop::collection::vec((1u32..5, 1u32..5, 1u64..50), 1..14),
+        failed in 1u32..5,
+    ) {
+        let debts = debts.into_iter().filter(|(from, to, _)| from != to);
+        let debts: Vec<Owed> =
+            (1..).zip(debts).map(|(n, (from, to, amount))| owed(n, from, to, amount)).collect();
+        let mut book = book(4, &debts);
+        let proposal = CIRCLE.close_out(&Policy::shipped(), &book, &agent(), failed);
+        if let Ok(proposal) = proposal {
+            let ready = approved(&book, &proposal).unwrap();
+            while !ready.is_booked(&book) {
+                let chain = ready.chain(&book, 9, TODAY).unwrap();
+                prop_assert_eq!(book.execute(&chain), Reply::default());
+            }
+        }
+        let after = open(&book);
+        let between = |all: &[Owed], a: u32, b: u32| -> i128 {
+            let these = all.iter().filter(|d| (d.from, d.to) == (a, b));
+            these.map(|d| i128::from(d.amount)).sum()
+        };
+        for other in (1..5).filter(|p| *p != failed) {
+            let (owes, is_owed) = (between(&after, failed, other), between(&after, other, failed));
+            prop_assert!(owes == 0 || is_owed == 0);
+            let before = between(&debts, failed, other) - between(&debts, other, failed);
+            prop_assert_eq!(owes - is_owed, before);
+        }
+        let others = |all: &[Owed]| -> Vec<Owed> {
+            let these = all.iter().filter(|d| d.from != failed && d.to != failed);
+            these.copied().collect()
+        };
+        prop_assert_eq!(others(&debts), others(&after));
+    }
+}

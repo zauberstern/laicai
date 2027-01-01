@@ -83,7 +83,7 @@ This was measured before the filter, which was added later. No predictions
 were written down for any of these, as they were for 0030.
 The packing was tried first and recorded afterwards. The comparison with
 other engines is in the
-[benchmarks](../BENCHMARKS.md#the-same-race-on-real-payments).
+[benchmarks](../benchmarks/ledger.md#the-same-race-on-real-payments).
 
 ## What would change our minds
 

@@ -36,6 +36,6 @@ the last part.
 Before 1.0 a minor version may change commands, tool definitions and the
 office format, and the changelog says how. Two things do not change in any
 version: a journal and an archive written by an earlier release are read
-by every later one (D6 in [`INVARIANTS.md`](INVARIANTS.md)). When a
+by every later one ([D6](invariants/books.md)). When a
 release changes a file format, a file written by the last one joins the
 fixtures that hold this.

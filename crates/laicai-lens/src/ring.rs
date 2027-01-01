@@ -1,34 +1,21 @@
-//! Funds that hold each other.
+//! Funds that hold each other. With `W` for what the funds of the ring hold
+//! of each other and `b` for what they hold outside it, each holds `x = Wx +
+//! b` in the end: one solution, as long as any money leaves the ring.
 //!
-//! A fund of funds that holds shares of a fund that holds shares of it has
-//! no bottom to walk to, and still has an answer. Write `W` for what the
-//! funds of the ring hold of each other and `b` for what they hold
-//! outside it. Then what each holds in the end is `x = Wx + b`: a small
-//! linear system, with one solution as long as any of the ring's money
-//! leaves the ring at all. Going round again and again would approach it
-//! and never arrive, so it is solved instead.
+//! It is solved exactly, without floating point, and rounded once to whole
+//! parts per billion, as every other fund is:
 //!
-//! What comes out is the *exact* solution, rounded once to whole parts
-//! per billion by the largest remainder, as every other fund is. That is
-//! done in two steps, neither with a floating-point number in it.
+//! 1. **From below.** Taking the funds out one at a time (Kleene's algorithm)
+//!    gives how often a euro put into fund `i` comes past fund `j`. All is
+//!    positive and rounded down, so every line is at most the true one. The
+//!    true lines add to one, so what these lack of it bounds the error of
+//!    each.
+//! 2. **To the end, where that leaves a doubt.** If the last part could go to
+//!    either of two issuers, both are worked out modulo enough primes to tell
+//!    such fractions apart (Garner).
 //!
-//! 1. **From below.** Taking the ring's funds out one at a time (Kleene's
-//!    algorithm, or Gauss's without a subtraction that matters) gives how
-//!    often a euro put into fund `i` comes past fund `j`. Every sum and
-//!    product is of positive numbers and is rounded down, so every line
-//!    that follows is at most the true one. The true lines add to one;
-//!    how much these lack of it is therefore a bound on the error of each
-//!    of them, and it is read off rather than estimated.
-//! 2. **To the end, where that leaves a doubt.** The bound settles nearly
-//!    every line. Where the last part to be handed out could go to either
-//!    of two issuers, the two are worked out exactly: modulo enough primes
-//!    to tell any two such fractions apart, and put in order by their
-//!    digits in the mixed base those primes make (Garner).
-//!
-//! The work grows with the cube of the ring, which is of funds that hold
-//! each other and not of everything that holds one of them. Where a line is
-//! in doubt and the issuers are not held alike it grows with the fourth
-//! power: once through the ring for every two funds in it.
+//! The work grows with the cube of the ring, and with the fourth power where
+//! lines are in doubt and issuers are held unalike.
 
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -310,12 +297,10 @@ fn times(a: u128, b: u128) -> Option<u128> {
 
 /// Some of the ring's lines with nothing left out.
 ///
-/// With the ring written in whole numbers, `M = 10⁹ - W`, a line is
-/// `(y · b) / det M` for a row `y` of whole numbers, all positive. Both
-/// parts are below 10⁹ to the power of the ring's size and one, so what
-/// they leave modulo primes whose product is larger is all there is to
-/// know of them. `M` is turned over once for each prime, whatever the
-/// number of funds and lines asked for.
+/// With `M = 10⁹ - W` in whole numbers, a line is `(y · b) / det M` for a row
+/// `y` of positive whole numbers, all below 10⁹ to the power of the ring's
+/// size and one. So their remainders modulo primes with a larger product say
+/// all there is to know. `M` is inverted once per prime.
 struct Exact {
     primes: Vec<Prime>,
     /// `det M`.

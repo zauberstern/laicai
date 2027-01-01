@@ -5,12 +5,8 @@ use std::collections::BTreeMap;
 use laicai_core::money::allocate;
 use laicai_core::{CellId, Digest, InstrumentId, IssuerId, Ppb};
 use laicai_lens::Strategy as Refreshed;
-use laicai_lens::batch::{Block, MAX_VALUE, TooLarge};
-use laicai_lens::many;
 use laicai_lens::view::compute_cell;
-use laicai_lens::{
-    ChangeSet, CostModel, Exposures, FullReason, Graph, GraphError, Node, Reaches, Sparse,
-};
+use laicai_lens::{ChangeSet, CostModel, Exposures, FullReason, Graph, GraphError, Node, Sparse};
 use proptest::prelude::*;
 
 fn inst(i: u32) -> InstrumentId {
@@ -99,35 +95,6 @@ fn overweight_and_dangling_funds_are_refused() {
         Graph::build(nodes),
         Err(GraphError::UnknownConstituent { .. })
     ));
-}
-
-#[test]
-fn semirings_answer_other_questions_in_one_pass() {
-    let g = Graph::build(sample()).unwrap();
-    let excluded = IssuerId(200);
-    let tainted = g.propagate::<Reaches>(|i| i == excluded);
-    assert!(tainted[&inst(20)]);
-    assert!(tainted[&inst(10)]);
-    assert!(!tainted[&inst(1)]);
-}
-
-#[test]
-fn the_kernel_agrees_with_the_reference() {
-    let g = Graph::build(sample()).unwrap();
-    let holdings = BTreeMap::from([(inst(20), 100_000_i128), (inst(1), 25_000), (inst(99), 7)]);
-    let reference = compute_cell(Some(&holdings), &g);
-    let mut acc = vec![0i128; g.slots().len()];
-    let flat: Vec<_> = holdings.iter().map(|(k, v)| (*k, *v)).collect();
-    let unknown = g.accumulate(&flat, &mut acc);
-    let mut fast: BTreeMap<IssuerId, i128> = g
-        .slots()
-        .iter()
-        .copied()
-        .zip(acc)
-        .filter(|(_, v)| *v != 0)
-        .collect();
-    *fast.entry(IssuerId::UNMAPPED).or_default() += unknown * i128::from(Ppb::ONE.0);
-    assert_eq!(fast, reference);
 }
 
 #[test]
@@ -386,35 +353,6 @@ proptest! {
         }
     }
 
-    /// The batch kernel and the scalar kernel are the same function: for any
-    /// graph and any holdings, including negative ones, ones at the limb
-    /// boundary and enough rows to force several folds, every total agrees.
-    #[test]
-    fn the_batch_kernel_equals_the_scalar_kernel(
-        nodes in arb_graph(),
-        width in 1usize..40,
-        rows in proptest::collection::vec((0u32..14, proptest::collection::vec(arb_value(), 40)), 1..600),
-    ) {
-        let graph = Graph::build(nodes).unwrap();
-        let slots = graph.slots().len();
-        let mut block = Block::new(width);
-        for (i, values) in &rows {
-            block.push(inst(*i), &values[..width]).unwrap();
-        }
-        let mut batch = vec![0i128; slots * width];
-        let unknown = block.accumulate(&graph, &mut batch);
-
-        for portfolio in 0..width {
-            let holdings: Vec<_> = rows.iter().map(|(i, v)| (inst(*i), v[portfolio])).collect();
-            let mut scalar = vec![0i128; slots];
-            graph.accumulate(&holdings, &mut scalar);
-            for slot in 0..slots {
-                prop_assert_eq!(batch[slot * width + portfolio], scalar[slot]);
-            }
-        }
-        prop_assert!(unknown.iter().all(|i| graph.node(*i).is_none()));
-    }
-
     /// The sparse kernel is the oracle with fewer reads: for any graph and
     /// any run of portfolios through one scratch space, including holdings
     /// of instruments the graph has never heard of, it yields exactly the
@@ -450,80 +388,6 @@ proptest! {
         workers in 0usize..5,
     ) {
         check_flattening(&layered(funds, apart, issuers), workers)?;
-    }
-
-    /// However the work is split across threads, the bytes that come out
-    /// are the ones a single thread would have written.
-    #[test]
-    fn many_workers_write_what_one_would(
-        nodes in arb_graph(),
-        books in proptest::collection::vec(proptest::collection::vec((0u32..14, any::<i64>()), 0..12), 0..20),
-        workers in 0usize..9,
-    ) {
-        let graph = Graph::build(nodes).unwrap();
-        let slots = graph.slots().len();
-        let books: Vec<Vec<_>> = books
-            .into_iter()
-            .map(|b| b.into_iter().map(|(i, v)| (inst(i), i128::from(v))).collect())
-            .collect();
-        let mut out = vec![7i128; books.len() * slots];
-        let unknown = many::exposures(&graph, &books, &mut out, workers);
-        for (k, book) in books.iter().enumerate() {
-            let mut alone = vec![0i128; slots];
-            prop_assert_eq!(graph.accumulate(book, &mut alone), unknown[k]);
-            prop_assert_eq!(&out[k * slots..(k + 1) * slots], &alone[..]);
-        }
-    }
-}
-
-fn arb_value() -> impl Strategy<Value = i128> {
-    let edge = MAX_VALUE - 1;
-    prop_oneof![
-        -1_000_000i128..1_000_000,
-        -edge..=edge,
-        Just(edge),
-        Just(-edge),
-        Just((1 << 24) - 1),
-        Just(1 << 24),
-        Just(0),
-    ]
-}
-
-#[test]
-fn a_holding_beyond_the_limbs_is_sent_back_to_the_scalar_kernel() {
-    let mut block = Block::new(2);
-    assert_eq!(block.push(inst(1), &[1, MAX_VALUE]), Err(TooLarge));
-    assert_eq!(block.push(inst(1), &[1, 1 - MAX_VALUE]), Ok(()));
-}
-
-#[test]
-fn the_edge_of_i128_is_too_large_not_a_broken_block() {
-    let mut block = Block::new(2);
-    assert_eq!(block.push(inst(1), &[i128::MIN, 5]), Err(TooLarge));
-    assert_eq!(block.push(inst(1), &[5, -MAX_VALUE]), Err(TooLarge));
-    // The refused rows left nothing behind.
-    assert_eq!(block.push(inst(1), &[5, 1 - MAX_VALUE]), Ok(()));
-    let graph = Graph::build(sample()).unwrap();
-    let mut out = vec![0; graph.slots().len() * 2];
-    assert_eq!(
-        block.accumulate(&graph, &mut out),
-        Vec::<InstrumentId>::new()
-    );
-}
-
-#[test]
-fn a_graph_that_places_nothing_calls_everything_unknown() {
-    let empty = Graph::build(BTreeMap::new()).unwrap();
-    let books = vec![
-        vec![(inst(1), 70), (inst(2), 30)],
-        vec![],
-        vec![(inst(9), 5)],
-    ];
-    for workers in [0, 1, 3] {
-        assert_eq!(
-            many::exposures(&empty, &books, &mut [], workers),
-            [100, 0, 5]
-        );
     }
 }
 

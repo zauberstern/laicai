@@ -1,13 +1,6 @@
-//! Who owns what, through whom.
-//!
-//! A family rarely holds its wealth in one name. There is a holding
-//! company, a foundation, a trust for each child, and the holding company
-//! owns sixty percent of a partnership the foundation owns the rest of.
-//! Asked "what is the family's exposure to one bank", the honest answer
-//! follows every ownership path and takes the right share along each.
-//!
-//! An [`Estate`] is that structure, validated: no entity owns itself at any
-//! remove, and no entity is owned more than once over.
+//! Who owns what, through whom: a family's holding company, foundation and
+//! trusts, and the shares they hold of each other. No entity owns itself at
+//! any remove, and none is owned more than once over.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,6 +69,14 @@ impl Estate {
     /// exact fraction would give it, rounded once per level.
     #[must_use]
     pub fn effective(&self, owner: CellId, target: CellId) -> Ppb {
+        let all = self.effective_in_all(owner);
+        all.get(&target).copied().unwrap_or(Ppb(0))
+    }
+
+    /// What `owner` owns in the end of itself, which is all, and of every
+    /// entity it holds something of, through whichever chains.
+    #[must_use]
+    pub fn effective_in_all(&self, owner: CellId) -> BTreeMap<CellId, Ppb> {
         let mut share: BTreeMap<CellId, i128> = BTreeMap::from([(owner, i128::from(Ppb::ONE.0))]);
         // Owners come after what they own in `order`, so walk it backwards.
         for entity in self.order.iter().rev() {
@@ -86,18 +87,18 @@ impl Estate {
                 *share.entry(*child).or_default() += scale(of_entity, *stake);
             }
         }
-        let held = share.get(&target).copied().unwrap_or(0);
-        Ppb(i64::try_from(held).unwrap_or(i64::MAX))
+        share
+            .into_iter()
+            .map(|(entity, held)| (entity, Ppb(i64::try_from(held).unwrap_or(i64::MAX))))
+            .collect()
     }
 
-    /// Exposure of every entity including what it holds through others,
-    /// given each entity's `own` exposure.
+    /// Exposure of every entity including what it holds through others, given
+    /// each entity's `own`.
     ///
-    /// Each stake is applied with one rounding, half to even, of a figure
-    /// already a billion times finer than a cent, so an entity's
-    /// consolidated exposure is within one scaled unit per issuer per level
-    /// of the exact figure. Totals at the top of a wholly owned structure
-    /// equal the sum of the parts exactly.
+    /// Each stake rounds once, half to even, at a billionth of a cent, so a
+    /// figure is within one such unit per issuer and level. Where everything
+    /// is wholly owned the parts add up exactly.
     #[must_use]
     pub fn consolidated(
         &self,
@@ -117,6 +118,51 @@ impl Estate {
             all.insert(*entity, total);
         }
         all
+    }
+
+    /// For every entity, whoever controls it: together with the entities they
+    /// already control, they hold more than half. Sixty percent of a firm
+    /// with sixty percent of another controls both, though the share of the
+    /// second is 36. [`Estate::effective`] has the shares; neither contains
+    /// the other.
+    pub fn controllers(&self) -> BTreeMap<CellId, Vec<CellId>> {
+        let half = Ppb::ONE.0 / 2;
+        let mut all: BTreeMap<CellId, Vec<CellId>> = BTreeMap::new();
+        for owner in self.stakes.keys() {
+            // What they have a say over in each entity, until nothing is
+            // added. Each entity is taken in once.
+            let mut say: BTreeMap<CellId, i64> = BTreeMap::new();
+            let mut theirs = BTreeSet::from([*owner]);
+            let mut open = vec![*owner];
+            while let Some(entity) = open.pop() {
+                for (child, stake) in self.stakes.get(&entity).into_iter().flatten() {
+                    let say = say.entry(*child).or_default();
+                    *say += stake.0;
+                    if *say > half && theirs.insert(*child) {
+                        open.push(*child);
+                    }
+                }
+            }
+            theirs.remove(owner);
+            for entity in theirs {
+                all.entry(entity).or_default().push(*owner);
+            }
+        }
+        all
+    }
+
+    /// Every entity that somebody holds part of, and the part that is held.
+    pub fn held(&self) -> BTreeMap<CellId, Ppb> {
+        let mut all: BTreeMap<CellId, Ppb> = BTreeMap::new();
+        for (child, stake) in self.stakes.values().flatten() {
+            all.entry(*child).or_insert(Ppb::ZERO).0 += stake.0;
+        }
+        all
+    }
+
+    /// Who holds any part of an entity directly.
+    pub fn owners(&self) -> impl Iterator<Item = CellId> + '_ {
+        self.stakes.keys().copied()
     }
 }
 

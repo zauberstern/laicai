@@ -248,9 +248,24 @@ fn a_request_is_read_whole_or_not_at_all() {
     assert_eq!(&post[used..], b"GET /next");
     assert!(!request.close && !request.from_a_browser);
 
-    // Every prefix of a request is a request not yet finished.
+    // Every prefix of a request is a request not yet finished, and once the
+    // head is there it says whose it is.
+    let head = used - request.body.len();
     for cut in 0..used {
-        assert_eq!(http::parse(&post[..cut]), Parsed::Partial, "{cut}");
+        match http::parse(&post[..cut]) {
+            Parsed::Partial => assert!(cut < head, "{cut}"),
+            Parsed::Headed(early) => {
+                assert!(cut >= head, "{cut}");
+                assert_eq!(
+                    early,
+                    http::Request {
+                        body: b"",
+                        ..request
+                    }
+                );
+            }
+            other => panic!("{cut}: {other:?}"),
+        }
     }
     let (get, _) =
         whole(b"GET /healthz HTTP/1.1\r\nconnection: close\r\norigin: http://evil.example\r\n\r\n");
@@ -334,9 +349,10 @@ fn metrics_count_by_tool_and_outcome_and_clients_cannot_mint_labels() {
     );
     assert_eq!(Outcome::of(None), Outcome::Answered);
 
-    m.observe("nav", Outcome::Answered, 40);
-    m.observe("nav", Outcome::Answered, 25);
-    m.observe("nav", Outcome::Refused, 2_000_000);
+    m.observe("nav", Outcome::Answered, 40, 20);
+    m.observe("nav", Outcome::Answered, 25, 0);
+    m.observe("nav", Outcome::Refused, 2_000_000, 300);
+    m.turned_away();
     assert_eq!(m.total(), 3);
     let text = m.render(2);
     for line in [
@@ -348,6 +364,10 @@ fn metrics_count_by_tool_and_outcome_and_clients_cannot_mint_labels() {
         "laicai_request_seconds_bucket{le=\"+Inf\"} 3",
         "laicai_request_seconds_sum 2.000065",
         "laicai_request_seconds_count 3",
+        "laicai_wait_seconds_bucket{le=\"0.000025\"} 2",
+        "laicai_wait_seconds_sum 0.000320",
+        "laicai_wait_seconds_count 3",
+        "laicai_requests_total{what=\"unread\",outcome=\"denied\"} 1",
         "laicai_sessions 2",
     ] {
         assert!(
@@ -390,7 +410,9 @@ fn a_person_decides_at_their_own_door_and_it_goes_on_the_record() {
 
     let fee =
         json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
-    for id in [1, 2] {
+    let mut other = fee.clone();
+    other["amount"] = json!("11.00");
+    for (id, fee) in [(1, &fee), (2, &other)] {
         let proposal = json!({ "id": id, "reading": fee, "second_reading": fee });
         let reserved = ask(&mut hub, &mut shelf, &copilot, "propose_booking", &proposal).unwrap();
         assert_eq!(reserved["status"], "reserved");

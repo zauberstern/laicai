@@ -219,7 +219,9 @@ fn one_source_through_both_banks_to_one_account_is_a_spread() {
     run.propose(1, 2);
     assert_eq!(run.shapes(), ["spread"]);
 
-    // What a stranger is paid says nothing of what the holding is paid.
+    // What a stranger is paid says nothing of what the holding is paid,
+    // though a call that was paid may have been made again with another
+    // account in it.
     let lines = json!([
         received("2026-04-20", 1, "9000.00", "Kunde A"),
         received("2026-04-20", 2, "9000.00", "Kunde A"),
@@ -227,7 +229,9 @@ fn one_source_through_both_banks_to_one_account_is_a_spread() {
     ]);
     let mut run = Run::with(&lines, STRANGER);
     run.propose(1, 2);
-    assert_eq!(run.completes(), Value::Null);
+    assert_eq!(run.shapes(), [""; 0]);
+    let before = &run.completes()["paid_before"]["payments"];
+    assert_eq!(before[0]["date"], "2026-04-22");
 }
 
 #[test]
@@ -397,16 +401,22 @@ fn a_booked_call_dated_far_off_hides_nothing() {
 fn a_call_with_no_document_says_that_no_loop_was_looked_for() {
     let lines = json!([received("2026-04-20", 1, "9000.00", STRANGER)]);
     let mut run = Run::with(&lines, STRANGER);
-    run.propose_on(1, 1, false);
+    let typed = json!({ "id": 1, "custodian": 1, "reading": {
+        "kind": "capital_call", "fund": 40,
+        "amount": "9000.00", "currency": "EUR", "effective": "2026-05-15" } });
+    assert_eq!(run.ask(Tool::ProposeBooking, &typed)["status"], "reserved");
     let brief = &run.gateway.waiting(ADLER)[0];
     assert_eq!(brief["completes"], Value::Null);
     let said = "no document says where this is to be paid";
     assert_eq!(brief["loops_not_looked_for"], said);
 
-    let mut run = Run::with(&lines, STRANGER);
-    run.propose(1, 1);
-    assert_eq!(run.shapes(), ["loop"]);
-    assert!(run.gateway.waiting(ADLER)[0]["loops_not_looked_for"].is_null());
+    // A plan read the notice, whether or not the agent says so.
+    for evidence in [true, false] {
+        let mut run = Run::with(&lines, STRANGER);
+        run.propose_on(1, 1, evidence);
+        assert_eq!(run.shapes(), ["loop"]);
+        assert!(run.gateway.waiting(ADLER)[0]["loops_not_looked_for"].is_null());
+    }
 
     let mut run = Run::with(&lines, "GB83 WEST 1234 5698 7654 32");
     run.propose(1, 1);
@@ -769,6 +779,7 @@ fn statements_and_the_queue(before: &[Value], after: &[Value]) {
             "effective": "2026-04-18" } });
         let told = run.ask(Tool::ProposeBooking, &back);
         assert_eq!(told["status"], "reserved", "{told}");
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &ben(), true, true).unwrap();
     }
     run.archive.extend(run.gateway.take_archive());
@@ -861,6 +872,7 @@ fn no_two_decisions_have_a_salt_that_can_be_guessed() {
     let mut run = Run::with(&json!([]), ON_FILE);
     for id in [1, 2] {
         run.propose_fee(id, 1, "10.00");
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &ben(), true, true).unwrap();
     }
     let mine = decisions(&run.gateway.take_archive());
@@ -1273,5 +1285,463 @@ fn a_first_approval_does_not_count_for_a_shape_that_came_later() {
         run.gateway.decide(1, &ben(), true, true).unwrap();
         assert!(!run.gateway.awaits_second(ADLER, 1));
         assert_eq!(run.gateway.waiting(ADLER).len(), 1);
+    }
+}
+
+/// The same office with an account it watches, and one of its own.
+fn watching(lines: &Value, pay_to: &str) -> Run {
+    let mut file: Value = serde_json::from_str(&office_with(lines, pay_to)).unwrap();
+    file["watched_accounts"] = json!([
+        { "account": "GB82 WEST 1234 5698 7654 32", "why": "frozen by order 7 O 12/26" },
+        { "account": "Kunde C", "why": "warned of by a bank" },
+        { "account": "NP-1", "why": "the client's own, which marks nothing" },
+    ]);
+    Run::start(file.to_string(), Vec::new(), Vec::new())
+}
+
+#[test]
+fn a_reviewer_sees_how_much_can_have_come_from_a_watched_account() {
+    // Far more than the 9000 of the call was left at all times.
+    let lines = json!([
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-21", 1, "50000.00", "Kunde B"),
+        received("2026-04-22", 2, "700.00", "Kunde C"),
+        received("2026-05-02", 2, "5000.00", "Kunde D"),
+    ]);
+    let mut run = watching(&lines, ON_FILE);
+    let told = run.propose(1, 2);
+    assert!(!told.to_string().contains("watched"), "{told}");
+    let watched = run.completes()["watched"].clone();
+    let frozen = "frozen by order 7 O 12/26";
+    let expected = json!({
+        "can_have_come_from": [
+            { "account": STRANGER, "why": frozen, "no_more_than": "9000.00" },
+            { "account": "Kunde C", "why": "warned of by a bank", "no_more_than": "700.00" },
+            { "of_all_of_these": true, "no_more_than": "9000.00" },
+        ],
+        "currency": "EUR",
+    });
+    assert_eq!(watched, expected);
+
+    // It is there after a restart, has to be looked at like any shape, and
+    // is on the record.
+    let mut run = run.restart();
+    let refused = run.gateway.decide(1, &ben(), true, true).unwrap_err();
+    assert!(refused.0.contains("look at"), "{}", refused.0);
+    assert_eq!(run.completes()["watched"], expected);
+    run.gateway.decide(1, &ben(), true, true).unwrap();
+    let written = String::from_utf8_lossy(run.gateway.archive()).into_owned();
+    assert!(written.contains("no_more_than") && written.contains(frozen));
+}
+
+#[test]
+fn money_that_was_spent_cannot_have_come_from_a_watched_account() {
+    // All but 100 was gone before anything else came in.
+    let lines = json!([
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-20", 2, "50000.00", "Kunde B"),
+        paid("2026-04-21", 1, "58900.00", "Kunde B"),
+        received("2026-04-28", 2, "20000.00", "Kunde D"),
+    ]);
+    let mut run = watching(&lines, ON_FILE);
+    run.propose(1, 2);
+    let from = run.completes()["watched"]["can_have_come_from"].clone();
+    assert_eq!(from[0]["no_more_than"], "100.00");
+    assert_eq!(from.as_array().unwrap().len(), 1);
+
+    // To the last cent, and there is nothing to say.
+    let mut lines = lines;
+    lines[2] = paid("2026-04-21", 1, "59000.00", "Kunde B");
+    let mut run = watching(&lines, ON_FILE);
+    run.propose(1, 2);
+    assert_eq!(run.completes(), Value::Null);
+}
+
+#[test]
+fn a_payment_to_a_watched_account_is_pointed_out() {
+    let mut run = watching(&json!([]), "GB82 WEST 1234 5698 7654 32");
+    run.propose(1, 1);
+    let watched = run.completes()["watched"].clone();
+    assert_eq!(watched["pays"][0]["account"], STRANGER);
+    assert!(watched["can_have_come_from"].is_null());
+}
+
+#[test]
+fn a_reviewer_sees_whether_the_holder_of_the_account_is_the_holding() {
+    for (holder, fits) in [
+        ("KIEFERNWEG BUYOUT FONDS III", "same"),
+        ("Kiefernweg Buyout Fond III", "close"),
+        ("Nordlicht Handels GmbH", "different"),
+    ] {
+        let file = office_with(&json!([]), &format!("{STRANGER}. Kontoinhaber: {holder}"));
+        let mut run = Run::start(file, Vec::new(), Vec::new());
+        let told = run.propose(1, 1);
+        assert!(!told.to_string().contains("notice_says"), "{told}");
+        let mut run = run.restart();
+        let shown = run.gateway.show(ADLER, "ben")[0]["account_holder"].clone();
+        let expected = json!([{
+            "notice_says": holder, "on_file": "Kiefernweg Buyout Fonds III", "names_are": fits,
+        }]);
+        assert_eq!(shown, expected);
+    }
+}
+
+/// What the reviewer is told of the watched accounts before `lines`, with
+/// all the client began with spent.
+fn told_of(more: &[Value]) -> Value {
+    let mut lines = vec![
+        paid("2026-04-01", 1, "50000.00", "Kunde B"),
+        paid("2026-04-01", 2, "50000.00", "Kunde B"),
+    ];
+    lines.extend_from_slice(more);
+    let mut run = watching(&json!(lines), ON_FILE);
+    run.propose(1, 2);
+    run.completes()["watched"].clone()
+}
+
+#[test]
+fn a_transfer_between_the_client_s_banks_hides_no_watched_money() {
+    // One bank writes the client's name and the other their account.
+    let told = told_of(&[
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-03", 1, "9000.00", "Familie Adler Isarbank"),
+        received("2026-04-03", 2, "9000.00", "NP-1"),
+        received("2026-04-04", 2, "9000.00", "Kunde D"),
+    ]);
+    assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+    // The same where the one that sends it does not say so, and dates it a
+    // day after it came.
+    let told = told_of(&[
+        received("2026-04-02", 1, "9000.00", STRANGER),
+        paid("2026-04-04", 1, "9000.00", "Umbuchung"),
+        received("2026-04-03", 2, "9000.00", "NP-1"),
+    ]);
+    assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+    // Or where the one it comes to has the client's name alone, or their
+    // number and ten less than was sent.
+    for (came, said) in [("9000.00", "Familie Adler"), ("8990.00", "NP-1")] {
+        let told = told_of(&[
+            received("2026-04-02", 1, "9000.00", STRANGER),
+            paid("2026-04-03", 1, "9000.00", "Umbuchung"),
+            received("2026-04-04", 2, came, said),
+            received("2026-04-05", 2, "10.00", "Kunde D"),
+        ]);
+        let most = &told["can_have_come_from"][0]["no_more_than"];
+        assert_eq!(most, came, "{said}");
+    }
+    // What came from an account of the client's is there to be spent first.
+    let told = told_of(&[
+        received("2026-04-02", 2, "9000.00", "NP-1"),
+        received("2026-04-03", 2, "9000.00", STRANGER),
+        paid("2026-04-04", 2, "9000.00", "Kunde B"),
+        received("2026-04-05", 2, "9000.00", "Kunde D"),
+    ]);
+    assert_eq!(told["can_have_come_from"][0]["no_more_than"], "9000.00");
+}
+
+#[test]
+fn a_watched_name_is_found_in_whatever_else_the_line_says() {
+    for said in [
+        "KUNDE C, Hamburg",
+        "Kunde C, auf Konto IB-2",
+        "Kunde-C DE75 5121 0800 1245 1261 99",
+    ] {
+        let told = told_of(&[received("2026-04-02", 2, "9000.00", said)]);
+        assert_eq!(
+            told["can_have_come_from"][0]["account"], "Kunde C",
+            "{said}"
+        );
+    }
+    let told = told_of(&[received("2026-04-02", 2, "9000.00", "Kunde Carl")]);
+    assert_eq!(told, Value::Null);
+    // A line that names two is for both.
+    let both = format!("Kunde C {STRANGER}");
+    let told = told_of(&[received("2026-04-02", 2, "9000.00", &both)]);
+    assert_eq!(told["can_have_come_from"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn watched_money_in_another_currency_is_said_to_have_come() {
+    let mut dollars = received("2026-04-02", 2, "9000.00", STRANGER);
+    dollars["currency"] = json!("USD");
+    let mut file: Value = serde_json::from_str(&office_with(&json!([dollars]), ON_FILE)).unwrap();
+    file["watched_accounts"] = json!([{ "account": STRANGER, "why": "frozen" }]);
+    file["fx"] = json!([{ "from": "USD", "to": "EUR", "rate": "0.9" }]);
+    file["clients"][0]["custody"][1]["cash"]["USD"] = json!("1.00");
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 2);
+    let expected = json!({ "sent_in_another_currency_and_not_followed": [
+        { "account": STRANGER, "why": "frozen", "sent": "9000.00 USD" },
+    ] });
+    assert_eq!(run.completes()["watched"], expected);
+}
+
+#[test]
+fn the_other_account_of_a_holding_is_not_the_one_that_is_paid() {
+    const OTHER: &str = "DE75512108001245126199";
+    let mut file: Value = serde_json::from_str(&office_with(&json!([]), ON_FILE)).unwrap();
+    file["private_holdings"][0]["pay_to"] = json!([ON_FILE, OTHER]);
+    file["watched_accounts"] = json!([
+        { "account": ON_FILE, "why": "warned of" }, { "account": OTHER, "why": "frozen" },
+    ]);
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 2);
+    let pays = run.completes()["watched"]["pays"].clone();
+    let of = |why: &str| {
+        let mut rows = pays.as_array().unwrap().iter();
+        rows.find(|row| row["why"] == why).unwrap().clone()
+    };
+    assert_eq!(
+        of("warned of")["another_account_of_the_same_holding"],
+        Value::Null
+    );
+    assert_eq!(of("frozen")["another_account_of_the_same_holding"], true);
+}
+
+#[test]
+fn a_long_past_and_a_long_queue_are_looked_through_once() {
+    let count = 6_000;
+    let lines: Vec<Value> = (0..count)
+        .map(|at| {
+            let day = format!(
+                "2026-{:02}-{:02}",
+                2 + at * 3 / count,
+                1 + at * 84 / count % 28
+            );
+            if at % 2 == 0 {
+                received(&day, 2, "10.00", &format!("Watch {}", at / 2 % 20))
+            } else {
+                paid(&day, 2, "10.00", &format!("Kunde {at}"))
+            }
+        })
+        .collect();
+    let mut file: Value = serde_json::from_str(&office_with(&json!(lines), ON_FILE)).unwrap();
+    let watched = (0..20).map(|at| json!({ "account": format!("Watch {at}"), "why": "x" }));
+    file["watched_accounts"] = watched.collect();
+    file["clients"][0]["custody"][1]["cash"]["USD"] = json!("1.00");
+    file["fx"] = json!([{ "from": "USD", "to": "EUR", "rate": "0.9" }]);
+    for at in 0..20 {
+        let mut dollars = received("2026-05-04", 2, "9.00", &format!("Watch {at}"));
+        dollars["currency"] = json!("USD");
+        let lines = file["clients"][0]["transactions"].as_array_mut();
+        lines.unwrap().push(dollars);
+    }
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    for id in 1..=40 {
+        run.propose_fee(id, 2, "50.00");
+    }
+    let began = std::time::Instant::now();
+    let shown = run.gateway.show(ADLER, "ben");
+    let took = began.elapsed();
+    let from = shown[0]["completes"]["watched"]["can_have_come_from"].clone();
+    let from = from.as_array().unwrap();
+    assert_eq!((shown.len(), from.len()), (40, 17), "{from:?}");
+    assert_eq!(from[16]["and_so_many_more"], 4);
+    let watched = &shown[0]["completes"]["watched"];
+    assert_eq!(watched["and_so_many_more_in_other_currencies"], 4);
+    // By a debug build on a busy machine; a trace for each would be minutes.
+    assert!(took.as_secs() < 30, "{took:?}");
+}
+
+#[test]
+fn a_reviewer_sees_that_the_same_amount_went_to_the_same_payee_before() {
+    // The notice is of 9000, to be paid by 15 May, and this may be a
+    // reminder of what was paid already. The others are of another amount,
+    // to somebody else, or came in.
+    let lines = json!([
+        paid("2026-04-20", 1, "9000.00", ON_FILE),
+        paid("2026-04-21", 1, "8999.99", ON_FILE),
+        paid("2026-04-22", 1, "9000.00", "Kunde B"),
+        received("2026-04-23", 2, "9000.00", ON_FILE),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    let told = run.propose(1, 2);
+    assert!(!told.to_string().contains("paid_before"), "{told}");
+    let before = json!([{
+        "date": "2026-04-20", "amount": "9000.00", "currency": "EUR",
+        "from": "Familie Adler at Nordsee Privatbank", "to": "Kiefernweg Buyout Fonds III",
+    }]);
+    let shown = run.completes();
+    assert_eq!(shown["paid_before"]["payments"], before);
+    assert_eq!(shown["shapes"], json!([]));
+
+    // It is there after a restart, has to be looked at before the payment
+    // is approved, and is on the record.
+    let mut run = run.restart();
+    let refused = run.gateway.decide(1, &ben(), true, true).unwrap_err();
+    assert!(refused.0.contains("look at"), "{}", refused.0);
+    assert_eq!(run.completes()["paid_before"]["payments"], before);
+    run.gateway.decide(1, &ben(), true, true).unwrap();
+    let written = String::from_utf8_lossy(run.gateway.archive()).into_owned();
+    assert!(written.contains("paid_before"));
+
+    // What was approved counts like what a statement has.
+    run.propose(2, 2);
+    let mut run = run.restart();
+    let payments = run.completes()["paid_before"]["payments"].clone();
+    let dates = payments.as_array().unwrap().iter().map(|p| &p["date"]);
+    assert_eq!(
+        dates.collect::<Vec<_>>(),
+        ["2026-04-20", "2026-05-15"],
+        "{payments}"
+    );
+}
+
+#[test]
+fn one_call_proposed_twice_is_shown_beside_each_of_the_two() {
+    let mut run = Run::with(&json!([]), ON_FILE);
+    run.propose(1, 1);
+    assert_eq!(run.completes(), Value::Null);
+    run.propose(2, 2);
+    for shown in run.gateway.show(ADLER, "ben") {
+        let payments = &shown["completes"]["paid_before"]["payments"];
+        assert_eq!(payments.as_array().map(Vec::len), Some(1), "{shown}");
+        assert_eq!(payments[0]["waits_too"], true);
+    }
+}
+
+#[test]
+fn a_fee_is_never_a_payment_made_twice() {
+    let mut run = Run::with(&json!([]), ON_FILE);
+    run.propose_fee(1, 1, "50.00");
+    run.propose_fee(2, 1, "50.00");
+    // Two of one day look alike, and that is all that is said.
+    let found = run.completes();
+    let said: Vec<&String> = found.as_object().unwrap().keys().collect();
+    assert_eq!(said, ["booked_before"]);
+    // What another bank charged is another fee.
+    let mut run = Run::with(&json!([]), ON_FILE);
+    run.propose_fee(1, 1, "50.00");
+    run.propose_fee(2, 2, "50.00");
+    assert_eq!(run.completes(), Value::Null);
+}
+
+#[test]
+fn a_call_is_known_again_without_its_notice_and_with_another_account() {
+    // By the queue, whichever of the two has the notice, and also where the
+    // two notices would name different accounts.
+    for (first, second) in [(true, false), (false, true)] {
+        let mut run = Run::with(&json!([]), STRANGER);
+        run.propose_on(1, 1, first);
+        run.propose_on(2, 2, second);
+        for shown in run.gateway.show(ADLER, "ben") {
+            let payments = &shown["completes"]["paid_before"]["payments"];
+            assert_eq!(payments.as_array().map(Vec::len), Some(1), "{shown}");
+        }
+    }
+    // And in a statement that has the holding's name and no account.
+    for (said, seen) in [
+        ("SEPA KIEFERNWEG BUYOUT FONDS III", true),
+        ("Kiefernweg Gartenbau", false),
+    ] {
+        let mut run = Run::with(&json!([paid("2026-04-20", 1, "9000.00", said)]), ON_FILE);
+        run.propose(1, 1);
+        assert_eq!(run.completes()["paid_before"].is_object(), seen, "{said}");
+    }
+}
+
+#[test]
+fn a_day_the_agent_made_up_hides_no_earlier_payment() {
+    // Nor does a statement that goes on for long after it.
+    let lines = json!([
+        paid("2026-04-20", 1, "9000.00", ON_FILE),
+        paid("2026-09-20", 1, "1.00", "Kunde B"),
+    ]);
+    let mut run = Run::with(&lines, ON_FILE);
+    let call = |id: u64, effective: &str| {
+        json!({ "id": id, "custodian": 1, "reading": {
+            "kind": "capital_call", "fund": 40, "amount": "9000.00", "currency": "EUR",
+            "effective": effective } })
+    };
+    for (id, effective) in [(1, "2026-12-15"), (2, "2025-01-15")] {
+        let told = run.ask(Tool::ProposeBooking, &call(id, effective));
+        assert_eq!(told["status"], "reserved", "{told}");
+    }
+    // Both have the payment, and each has the other.
+    for shown in run.gateway.show(ADLER, "ben") {
+        let payments = &shown["completes"]["paid_before"]["payments"];
+        assert_eq!(payments.as_array().map(Vec::len), Some(2), "{shown}");
+        assert_eq!(payments[0]["date"], "2026-04-20");
+    }
+}
+
+#[test]
+fn a_call_paid_before_the_office_opened_is_known_too() {
+    let mut file: Value = serde_json::from_str(&office_with(&json!([]), ON_FILE)).unwrap();
+    file["clients"][0]["commitments"][0]["called"] = json!([
+        { "date": "2025-12-20", "amount": "9000.00" },
+        { "date": "2025-11-20", "amount": "8000.00" },
+    ]);
+    let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+    run.propose(1, 1);
+    let mut run = run.restart();
+    let shown = run.completes();
+    assert_eq!(
+        shown["paid_before"]["payments"],
+        json!([{
+            "date": "2025-12-20", "amount": "9000.00", "currency": "EUR",
+            "from": "Familie Adler", "to": "Kiefernweg Buyout Fonds III",
+        }])
+    );
+    assert_eq!(shown["shapes"], json!([]));
+}
+
+#[test]
+fn a_payment_to_a_fund_whose_name_goes_on_is_not_one_to_this_fund() {
+    let theirs = "GB82WEST12345698765432";
+    for (this, that) in [
+        ("Kiefernweg Buyout Fonds II", "Kiefernweg Buyout Fonds III"),
+        ("Kiefernweg Buyout Fonds", "Kiefernweg Buyout Fonds III"),
+        ("Kiefernweg Buyout Fonds III", "Kiefernweg Buyout Fonds II"),
+        ("Kiefernweg Buyout Fonds 1", "Kiefernweg Buyout Fonds 10"),
+        ("Kiefernweg Buyout Fonds 1", "Kiefernweg Buyout Fonds 12"),
+        ("Kiefernweg Buyout Fonds I", "Kiefernweg Buyout Fonds IV"),
+        (
+            "Kiefernweg Buyout Fonds II",
+            "Kiefernweg Buyout Fonds II KG",
+        ),
+    ] {
+        for (said, seen) in [
+            (that.to_owned(), false),
+            (format!("{that} {theirs}"), false),
+            (that.replace(' ', ""), false),
+            (this.to_owned(), true),
+            (this.replace(' ', ""), true),
+            (format!("{that} / {this}"), true),
+            (format!("{that}, Kapitalabruf {that}"), false),
+            // What follows a name does not make it a longer one, and the
+            // account of another fund does not hide which one is named.
+            (format!("{this} IBAN FR1420041010050500013M02606"), true),
+            (format!("{this} Investition"), true),
+            (format!("{this} 2. Kapitalabruf"), true),
+            (format!("{this} I. Kapitalabruf"), true),
+            (format!("{this} V. Kapitalabruf"), true),
+            (
+                format!("SEPA-UEBERWEISUNG{this} IBAN FR1420041010050500013M02606"),
+                true,
+            ),
+            (format!("SEPA-UEBERWEISUNG{that}"), false),
+            (this.replace("Fonds", "GmbH + Co KG Fonds"), true),
+            (format!("{this} 01.04.2026"), true),
+            (format!("{this} {theirs}"), true),
+        ] {
+            let lines = json!([paid("2026-04-20", 1, "9000.00", &said)]);
+            let mut file: Value = serde_json::from_str(&office_with(&lines, ON_FILE)).unwrap();
+            file["private_holdings"] = json!([
+                { "id": 40, "name": this, "currency": "EUR", "pay_to": [ON_FILE] },
+                { "id": 41, "name": that, "currency": "EUR", "pay_to": [theirs] },
+            ]);
+            let notice = file["clients"][0]["documents"][0]["text"].as_str().unwrap();
+            let notice = notice.replace("Kiefernweg Buyout Fonds III", this);
+            file["clients"][0]["documents"][0]["text"] = json!(notice);
+            let mut run = Run::start(file.to_string(), Vec::new(), Vec::new());
+            let call = json!({ "id": 1, "custodian": 1, "reading": {
+                "kind": "capital_call", "fund": 40, "amount": "9000.00", "currency": "EUR",
+                "effective": "2026-05-15" } });
+            let told = run.ask(Tool::ProposeBooking, &call);
+            assert_eq!(told["status"], "reserved", "{told}");
+            let shown = run.completes();
+            assert_eq!(shown["paid_before"].is_object(), seen, "{this}: {said}");
+        }
     }
 }

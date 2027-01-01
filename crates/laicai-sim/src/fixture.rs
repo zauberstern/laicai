@@ -1,11 +1,7 @@
-//! A small, entirely fictional family office.
-//!
-//! Three clients: Familie Adler, a family with a mix of German shares and two
-//! funds, one of which holds the other; their holding company, a quarter
-//! of which belongs to someone else; and Stiftung Brandt, a foundation with
-//! energy, logistics and one American position. Every company, fund,
-//! ISIN and price below is invented. The IBANs are the ones banks publish as
-//! documentation examples, so a scrubber hit on them is unmistakable.
+//! An entirely fictional family office: Familie Adler, with German shares and
+//! two funds, one of which holds the other; their holding company, a quarter
+//! of it somebody else's; and Stiftung Brandt. Every company, ISIN and price
+//! is invented, and the IBANs are banks' documentation examples.
 
 #![allow(
     clippy::inconsistent_digit_grouping,
@@ -104,11 +100,12 @@ const DE_WITHHOLDING: i64 = 263_750_000;
 pub fn office() -> (World, Vec<Command>) {
     let (book, commands, annotations) = ledger();
     let mut world = World {
+        watched: BTreeMap::new(),
         unfunded: Vec::new(),
         opened: OPENED,
         accounts: BTreeMap::from([(ACCOUNT.to_owned(), (ADLER, laicai_core::CustodianId(1)))]),
         clients: clients(),
-        instruments: instruments(),
+        instruments: instruments().into(),
         prices: laicai_lens::prices::Prices::new(),
         issuers: (1..=6)
             .map(|i| (IssuerId(i), instruments()[&InstrumentId(i)].name.clone()))

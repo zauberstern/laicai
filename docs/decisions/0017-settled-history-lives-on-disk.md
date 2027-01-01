@@ -5,7 +5,7 @@ Status: accepted (2026-12-23), and built as `serve --history <dir>`.
 and what is still missing.
 
 The book was maps in memory, rebuilt from the whole journal at every start.
-The [race](../BENCHMARKS.md#four-ledgers-one-race) put numbers on what
+The [race](../benchmarks/ledger.md#four-ledgers-one-race) put numbers on what
 that costs:
 
 - **Restart grows with history.** 3.7 s after two million transfers, where
@@ -135,7 +135,7 @@ Not built:
   only if history has to be built again.
 
 The fourth check, at two and at twenty million transfers between a million
-accounts ([benchmarks](../BENCHMARKS.md#ten-times-the-history)):
+accounts ([benchmarks](../benchmarks/ledger.md#ten-times-the-history)):
 
 | | allowed | on disk | in memory |
 |---|---|---|---|

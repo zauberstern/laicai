@@ -1,18 +1,13 @@
-//! Other vendors' servers behind the same door.
+//! Other vendors' servers behind the same door, under names such as
+//! `prices__quote`. An operator's file says which servers there are, for
+//! which clients and agents, and whether each approved tool may be called at
+//! once or only after a person has seen the call. A tool the file does not
+//! name does not exist.
 //!
-//! An agent that holds one capability for the books reaches the price
-//! feed and the mail server through it too, under the names
-//! `prices__quote` and `mail__send`. An operator's file says which
-//! servers there are, for which clients and agents, and what each approved
-//! tool may do: be called, or be called once a person has seen the call.
-//! A tool the file does not name does not exist.
-//!
-//! A vendor may take a second or a minute, and the books have one writer
-//! that everybody waits for. So a call is two visits to the hub with the
-//! waiting in between done by whoever holds the connection:
-//! [`Hub::send`] decides and logs what is about to be sent, and
-//! [`Hub::told`] reads and logs what came back. A question on the log
-//! without an answer behind it is one whose answer never arrived.
+//! A vendor may take a minute, and everybody waits for the one writer. So a
+//! call is two visits to the hub with the waiting in between left to the
+//! connection: [`Hub::send`] decides and logs what is about to be sent,
+//! [`Hub::told`] reads and logs what came back.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -22,8 +17,9 @@ use laicai_flow::Grant;
 use serde_json::{Map, Value, json};
 
 use super::{Caller, Denied, Hub};
-use crate::gateway::receipt_json;
+use crate::door::Admitted;
 use crate::proxy::{self, Said, refusal, withheld};
+use crate::reply::{Reply, Shown};
 use crate::rpc::{self, Host, Standing};
 
 /// What stands between a server's name and its tool's. A server's name has
@@ -64,6 +60,9 @@ struct Server {
     clients: Who<CellId>,
     agents: Who<String>,
     tools: BTreeMap<String, (Digest, Rule)>,
+    /// How many bytes go there in a day for one client before a person has
+    /// to see the next call.
+    bytes_a_day: Option<u64>,
     /// The approved definitions it offered when last asked.
     offers: Vec<Value>,
     /// Counts the changes of `offers`. A call let go under one count is
@@ -93,6 +92,8 @@ struct Held {
     tool: String,
     question: String,
     arguments: Value,
+    /// Whether it waits only because so much was sent already.
+    over: bool,
     since: u64,
     fate: Fate,
 }
@@ -188,7 +189,7 @@ impl Servers {
                     "{at}: a server's name is up to 32 of a-z, 0-9 and `-`"
                 ));
             }
-            let keys = ["command", "clients", "agents", "tools"];
+            let keys = ["command", "clients", "agents", "tools", "bytes_a_day"];
             let server = object(server, &at, &keys)?;
             let command = list(server, "command", &at, |v| v.as_str().map(str::to_owned))?;
             if command.is_empty() {
@@ -211,12 +212,19 @@ impl Servers {
                 };
                 tools.insert(tool.clone(), (pin, rule));
             }
+            let bytes_a_day = match server.get("bytes_a_day") {
+                None => None,
+                Some(some) => Some(some.as_u64().ok_or(format!(
+                    "{at}.bytes_a_day: expected a whole number, not negative"
+                ))?),
+            };
             let server = Server {
                 clients: who(server, "clients", &at, |v| {
                     Some(CellId(u32::try_from(v.as_u64()?).ok()?))
                 })?,
                 agents: who(server, "agents", &at, |v| v.as_str().map(str::to_owned))?,
                 tools,
+                bytes_a_day,
                 offers: Vec::new(),
                 turn: 0,
                 strayed: BTreeMap::new(),
@@ -257,13 +265,26 @@ impl Servers {
             .range((cell, 0)..=(cell, u64::MAX))
             .filter(|(_, held)| held.fate == Fate::Waiting)
             .map(|((_, number), held)| {
-                json!({
+                let mut shown = json!({
                     "call": number, "asked_by": held.agent, "tool": held.tool,
                     "arguments": held.arguments, "since": held.since,
                     "lapses": held.since.saturating_add(LAPSE),
-                })
+                });
+                if held.over {
+                    shown["over_bytes_a_day"] = json!(true);
+                }
+                shown
             })
             .collect()
+    }
+
+    /// Whether this very call was put in front of a person, whatever they
+    /// said.
+    fn holds(&mut self, grant: &Grant, name: &str, question: &str, now: u64) -> bool {
+        self.lapse(now);
+        self.held
+            .range((grant.cell, 0)..=(grant.cell, u64::MAX))
+            .any(|(_, h)| h.agent == grant.agent && h.tool == name && h.question == question)
     }
 
     fn lapse(&mut self, now: u64) {
@@ -284,9 +305,8 @@ impl Servers {
 
 impl Hub {
     /// Takes note of the tools `server` offers now; none, if it cannot be
-    /// asked. Until this is first called for a server, it has no tools.
-    /// Returns a number that is the same for as long as the tools are; see
-    /// [`Call::turn`].
+    /// asked, or before this is first called for it. Returns a number that
+    /// stays the same for as long as the tools do; see [`Call::turn`].
     ///
     /// # Errors
     ///
@@ -316,13 +336,13 @@ impl Hub {
             }
         }
         known.strayed = changed.into_iter().collect();
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(turn)
     }
 
     /// Decides on a call to another server's tool, one that [`addressed`]
-    /// recognises. If it may go, what is about to be sent is on the record
-    /// before the call is handed out.
+    /// recognises. What is about to be sent is on the record before the call
+    /// is handed out.
     ///
     /// # Errors
     ///
@@ -333,8 +353,25 @@ impl Hub {
         message: &Value,
         host: &mut impl Host,
     ) -> io::Result<Result<Step, Denied>> {
+        match self.admit(caller) {
+            Ok(who) => self.let_go(&who, message, host),
+            Err(denied) => Ok(Err(denied)),
+        }
+    }
+
+    /// [`Hub::send`] for somebody whose token was checked at the door.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the host's storage reports.
+    pub fn let_go(
+        &mut self,
+        who: &Admitted,
+        message: &Value,
+        host: &mut impl Host,
+    ) -> io::Result<Result<Step, Denied>> {
         let now = host.now();
-        if let Err(denied) = self.seat(caller.into(), now, host) {
+        if let Err(denied) = self.seat(who, now) {
             return Ok(Err(denied));
         }
         self.gateway.advance(now);
@@ -365,11 +402,16 @@ impl Hub {
             } else {
                 ""
             };
-            self.gateway
-                .refuse_outside(&grant, name, question, "this capability no longer stands");
+            self.gateway.refuse_outside(
+                &grant,
+                name,
+                question,
+                None,
+                "this capability no longer stands",
+            );
             Err(ended(standing))
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
+        host.store(&mut self.gateway)?;
         Ok(step)
     }
 
@@ -380,26 +422,39 @@ impl Hub {
         if !self.gateway.scrubber().clean(&question) {
             // It would be on the log if the question were.
             let why = "the arguments hold something marked sensitive, which does not leave";
-            self.gateway.refuse_outside(&grant, name, "", why);
+            self.gateway.refuse_outside(&grant, name, "", None, why);
             return Err(why.into());
         }
         let Some((server, tool, rule, turn)) = self.servers.find(&grant, name) else {
             // Whether it exists for somebody else is not this agent's
             // business.
             let why = "there is no such tool here";
-            self.gateway.refuse_outside(&grant, name, &question, why);
+            self.gateway
+                .refuse_outside(&grant, name, &question, None, why);
             return Err(why.into());
         };
         let mut more = json!({});
         let mut released = None;
-        if rule == Rule::Review {
-            let (number, held) = self.released(&grant, name, &question, &arguments, now)?;
+        // The name of the tool says something as well, and no call is free.
+        let bytes = (name.len() + question.len()) as u64;
+        let budget = self.servers.known.get(&server).and_then(|s| s.bytes_a_day);
+        let over = budget.is_some_and(|budget| {
+            let sent = self.gateway.sent_outside(grant.cell, &server, now);
+            sent.saturating_add(bytes) > budget
+        });
+        if rule == Rule::Review || over || self.servers.holds(&grant, name, &question, now) {
+            let over = over && rule == Rule::Allow;
+            let asked = (name, question.as_str(), &arguments);
+            let (number, held) = self.released(&grant, asked, over, now)?;
             more["released"] = json!(number);
             released = Some((number, held));
+        } else if budget.is_some() {
+            self.gateway.count_outside(grant.cell, &server, now, bytes);
         }
+        let began = released.as_ref().map(|(number, _)| *number);
         let number = self
             .gateway
-            .note_outside("sent", &grant, name, &question, more);
+            .note_outside("sent", &grant, name, &question, began, more);
         Ok(Call {
             id: Value::Null,
             grant,
@@ -420,9 +475,8 @@ impl Hub {
     fn released(
         &mut self,
         grant: &Grant,
-        name: &str,
-        question: &str,
-        arguments: &Value,
+        (name, question, arguments): (&str, &str, &Value),
+        over: bool,
         now: u64,
     ) -> Result<(u64, Held), String> {
         self.servers.lapse(now);
@@ -445,7 +499,8 @@ impl Hub {
                 let why = format!(
                     "call {number} is still waiting for a person; repeat it unchanged once they have decided"
                 );
-                self.gateway.refuse_outside(grant, name, question, &why);
+                self.gateway
+                    .refuse_outside(grant, name, question, Some(number), &why);
                 Err(why)
             }
             Some((number, Fate::Released)) => self
@@ -457,23 +512,31 @@ impl Hub {
             Some((number, Fate::Declined)) => {
                 self.servers.held.remove(&place(number));
                 let why = format!("a person declined call {number}");
-                self.gateway.refuse_outside(grant, name, question, &why);
+                self.gateway
+                    .refuse_outside(grant, name, question, Some(number), &why);
                 Err(why)
             }
             None if mine >= MAX_HELD => {
                 let why = format!("{MAX_HELD} of your calls are waiting for a person already");
-                self.gateway.refuse_outside(grant, name, question, &why);
+                self.gateway
+                    .refuse_outside(grant, name, question, None, &why);
                 Err(why)
             }
             None => {
+                let more = if over {
+                    json!({ "over_bytes_a_day": true })
+                } else {
+                    json!({})
+                };
                 let number = self
                     .gateway
-                    .note_outside("held", grant, name, question, json!({}));
+                    .note_outside("held", grant, name, question, None, more);
                 let held = Held {
                     agent: grant.agent.clone(),
                     tool: name.to_owned(),
                     question: question.to_owned(),
                     arguments: arguments.clone(),
+                    over,
                     since: now,
                     fate: Fate::Waiting,
                 };
@@ -515,12 +578,12 @@ impl Hub {
         let more =
             json!({ "call": call, "reviewed": reviewed, "decision": decision, "by": by.agent });
         self.gateway
-            .note_outside("decision", by, &tool, &question, more);
+            .note_outside("decision", by, &tool, &question, Some(call), more);
         answer
     }
 
     /// Reads what a server said to `call`, or why it said nothing, and
-    /// returns the reply for the agent. The answer is on the record first.
+    /// returns the reply for the agent, once it is on the record.
     ///
     /// # Errors
     ///
@@ -531,6 +594,24 @@ impl Hub {
         said: Result<Value, Unanswered>,
         host: &mut impl Host,
     ) -> io::Result<Result<Value, Denied>> {
+        let reply = self.heard(call, said, host);
+        let receipts = self.gateway.receipts(|gateway| host.store(gateway))?;
+        Ok(reply.map(|reply| reply.seal(&receipts).into_value()))
+    }
+
+    /// [`Hub::told`] for a host that has more to answer before it stores any
+    /// of it, as [`Hub::reply`] is to [`Hub::answer`].
+    ///
+    /// # Errors
+    ///
+    /// Why the agent is told nothing. That is on the record, and is to be
+    /// stored like the rest.
+    pub fn heard(
+        &mut self,
+        call: Call,
+        said: Result<Value, Unanswered>,
+        host: &mut impl Host,
+    ) -> Result<Reply, Denied> {
         self.gateway.advance(host.now());
         let Call {
             id,
@@ -550,12 +631,14 @@ impl Hub {
             Ok(reply) => Ok(proxy::read(&reply, self.gateway.scrubber())),
             Err(why) => Err(why),
         };
+        let began = released.as_ref().map_or(number, |(held, _)| *held);
         let mut unanswered = |event: &str, why: &str| {
             let more = json!({ "call": number, "reason": why });
             self.gateway
-                .note_outside(event, &grant, &name, &question, more);
+                .note_outside(event, &grant, &name, &question, Some(began), more);
         };
-        let reply = match said {
+        let mut owed = None;
+        let value = match said {
             Err(Unanswered::NotSent(why)) => {
                 unanswered("not sent", &why);
                 if let Some((number, held)) = released {
@@ -581,35 +664,28 @@ impl Hub {
                 withheld(&id)
             }
             Ok(Said::Error(error, payload)) => {
-                self.hear(&grant, &name, &question, number, &payload);
+                self.gateway
+                    .seal_outside(&grant, &name, &question, (began, number), &payload);
                 json!({ "jsonrpc": "2.0", "id": id, "error": error })
             }
-            Ok(Said::Answer(mut result, payload)) => {
-                let receipt = self.hear(&grant, &name, &question, number, &payload);
-                result["_meta"][proxy::RECEIPT] = receipt;
+            Ok(Said::Answer(result, payload)) => {
+                owed = Some(self.gateway.seal_outside(
+                    &grant,
+                    &name,
+                    &question,
+                    (began, number),
+                    &payload,
+                ));
                 json!({ "jsonrpc": "2.0", "id": id, "result": result })
             }
         };
-        host.persist(&self.gateway.take_archive(), &self.gateway.drain_commands())?;
-        Ok(if gone {
-            Err(ended(standing))
-        } else {
-            Ok(reply)
+        if gone {
+            return Err(ended(standing));
+        }
+        Ok(Reply {
+            value,
+            owed: owed.map(|place| (place, Shown::Meta)),
         })
-    }
-
-    fn hear(
-        &mut self,
-        grant: &Grant,
-        name: &str,
-        question: &str,
-        number: u64,
-        payload: &str,
-    ) -> Value {
-        let receipt = self
-            .gateway
-            .seal_outside(grant, name, question, number, payload);
-        receipt_json(&receipt, &self.gateway.notary())
     }
 }
 

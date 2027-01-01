@@ -1,16 +1,11 @@
-//! The most debt that can be cancelled around loops.
+//! The most debt that can be cancelled around loops, asked as the least that
+//! must stay owed.
 //!
-//! Turned round, the question is what is the least that must stay owed.
-//! Whatever is cancelled, a party that owes more than it is owed goes on
-//! owing the difference, so the debts left open are a flow from those
-//! parties to the ones owed more than they owe, along the debts there are.
-//! The least that stays owed is the flow that crosses the fewest debts.
-//!
-//! [`super::flow`] finds it. This file asks it as small a question as it
-//! can: debts on no loop are left out, and parties who have nothing to
-//! decide are drawn together with a neighbour ([`Knot::draw`]). The levels
-//! that come back are also the proof, once everybody is put back in their
-//! place. [`super::certificate`] reads them and does not read this file.
+//! Whoever owes more than they are owed goes on owing the difference, so the
+//! debts left open are a flow from those parties to the others, and the least
+//! is the one that crosses the fewest debts. [`super::flow`] finds it. This
+//! file makes the question small: debts on no loop are left out, and parties
+//! with nothing to decide stand with a neighbour ([`Knot::draw`]).
 
 use super::certificate::{Certificate, Clearing};
 use super::flow::{Arc, Flow, NONE};
@@ -95,10 +90,9 @@ impl Web {
         }
     }
 
-    /// Which strongly connected component each node is in (Tarjan, with
-    /// the recursion written out). A debt between two components is on no
-    /// loop. Components come numbered against the direction of the debts:
-    /// one that leaves its component goes to a lower number.
+    /// Which strongly connected component each node is in (Tarjan, without
+    /// recursion). A debt between two is on no loop, and goes to a lower
+    /// number.
     fn components(&self) -> (Vec<u32>, usize) {
         let mut component = vec![NONE; self.nodes];
         let mut low = vec![0u32; self.nodes];
@@ -216,13 +210,10 @@ impl Knot {
 
     /// Draws parties together as long as that gets anywhere.
     ///
-    /// If only one party owes Ben, and owes him no less than he owes to
-    /// everybody, then whatever is cancelled of what he owes is cancelled
-    /// of what he is owed, and there is nothing to decide about it. He can
-    /// stand with the one who owes him, a level higher, and so can somebody
-    /// who owes only one party, a level lower, if it is no less than
-    /// everything they are owed. What then goes round inside a group only
-    /// helps, and is cancelled whole.
+    /// If only one party owes Ben, and owes him no less than he owes
+    /// everybody, then what is cancelled of the one is cancelled of the
+    /// other. He can stand with that party, a level higher; and somebody who
+    /// owes only one party, a level lower.
     fn draw(&mut self) {
         while !self.arcs.is_empty() {
             let before = self.arcs.len();
@@ -242,10 +233,9 @@ impl Knot {
             *come = (come.0 + 1, come.1 + a.amount);
             *go = (go.0 + 1, go.1 + a.amount);
         }
-        // A group that others are drawn to keeps the one arc it has on a
-        // side, or has used it up, and the sum on its other side only gets
-        // smaller. So all of this round can be decided on the sums above,
-        // as long as each group is itself drawn only once.
+        // Drawing others to a group leaves it the one arc it has on a side
+        // and only makes the other side smaller. So the sums above decide a
+        // whole round, as long as each group is drawn only once.
         let mut ties = Ties::new(self.groups);
         let mut drawn = vec![false; self.groups];
         let mut kept = 0;
@@ -393,15 +383,13 @@ impl Ties {
         (root, above)
     }
 
-    /// Stands `one`, who has not been drawn to anybody yet, and whoever
-    /// stands with them, so many levels above `other`. Says no if they are
-    /// together already.
+    /// Stands `one`, who must not have been tied before, and whoever stands
+    /// with them so many levels above
+    /// `other`, or says no if they are together already.
     ///
-    /// It is `other`'s group that keeps its own level. Whatever comes to a
-    /// group then comes to it no higher than that level, whatever goes from
-    /// it goes no lower, and so no arc between two groups has a length
-    /// below one: this is so for one party, and it stays so when somebody
-    /// is drawn in along the only arc they have on a side.
+    /// `other`'s group keeps its level. Whatever comes to a group comes no
+    /// higher than that, and whatever leaves it goes no lower, so no arc
+    /// between two groups gets shorter than one.
     fn tie(&mut self, one: u32, other: u32, above: i64) -> bool {
         let (root, more) = self.root(other);
         if root == one || one == other {

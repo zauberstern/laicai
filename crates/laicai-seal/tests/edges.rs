@@ -2,7 +2,9 @@
 
 use laicai_core::{Currency, Digest, Domain};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
-use laicai_seal::tree::{self, ProofError, Tree, verify_consistency, verify_inclusion};
+use laicai_seal::tree::{
+    self, ProofError, Tree, verify_consistency, verify_inclusion, verify_inclusions,
+};
 
 fn leaves(n: u64) -> Tree {
     let mut t = Tree::new();
@@ -160,4 +162,43 @@ fn a_date_has_its_own_separator_and_no_other() {
     ] {
         assert_eq!(claims::dates(text), [], "{text}");
     }
+}
+
+#[test]
+fn one_proof_holds_for_any_leaves_of_a_tree_and_for_those_only() {
+    let t = leaves(9);
+    for size in 1..=9 {
+        let root = t.root_at(size).unwrap();
+        for chosen in 1u32..1 << size {
+            let places: Vec<u64> = (0..size).filter(|i| chosen >> i & 1 == 1).collect();
+            let mut proof = t.inclusions(&places, size).unwrap();
+            let mut told: Vec<_> = places.iter().map(|i| (*i, t.leaf(*i).unwrap())).collect();
+            assert_eq!(verify_inclusions(&told, size, &proof, &root), Ok(()));
+
+            proof.push(root);
+            let long = verify_inclusions(&told, size, &proof, &root);
+            assert_eq!(long, Err(ProofError::WrongLength));
+            proof.pop();
+            if proof.pop().is_some() {
+                let short = verify_inclusions(&told, size, &proof, &root);
+                assert_eq!(short, Err(ProofError::WrongLength));
+                proof = t.inclusions(&places, size).unwrap();
+            }
+            told[0].1 = root;
+            if size > 1 {
+                let other = verify_inclusions(&told, size, &proof, &root);
+                assert_eq!(other, Err(ProofError::RootMismatch));
+            }
+        }
+    }
+    let leaf = |at| (at, t.leaf(at).unwrap());
+    let root = t.root_at(9).unwrap();
+    for wrong in [vec![], vec![leaf(3), leaf(3)], vec![leaf(4), leaf(3)]] {
+        let refused = verify_inclusions(&wrong, 9, &[root], &root);
+        assert_eq!(refused, Err(ProofError::OutOfRange));
+    }
+    let beyond = verify_inclusions(&[leaf(8)], 8, &[], &root);
+    assert_eq!(beyond, Err(ProofError::OutOfRange));
+    assert_eq!(t.inclusions(&[], 9), Err(ProofError::OutOfRange));
+    assert_eq!(t.inclusions(&[9], 9), Err(ProofError::OutOfRange));
 }

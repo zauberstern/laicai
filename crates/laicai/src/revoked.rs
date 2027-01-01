@@ -1,11 +1,6 @@
-//! The list of capabilities taken back: the file `serve --revoked` reads,
-//! and the command that adds to it.
-//!
-//! A line added by hand, by a script or by `laicai revoke` counts from the
-//! next request on. A list that is missing
-//! or cannot be read opens the door to nobody: the operator who took a
-//! capability back meant it, and a server that shrugs at the file would
-//! never say that it had missed something.
+//! The list of capabilities taken back, which `serve --revoked` reads and
+//! `laicai revoke` adds to. A line counts from the next request on. While the
+//! list is missing or cannot be read, nobody is served.
 
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
@@ -14,7 +9,7 @@ use laicai_core::Digest;
 use laicai_flow::{Grant, Revoked, capability};
 use laicai_wire::Standing;
 
-use crate::flag;
+use crate::args::Args;
 use crate::watched::Watched;
 
 /// The list as the server holds it.
@@ -42,9 +37,11 @@ impl List {
 }
 
 /// `laicai revoke`: adds one line to the list, creating it if need be.
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    let path = flag(args, "--revoked").ok_or("--revoked names the list to add to")?;
-    let entry = match (flag(args, "--token"), flag(args, "--holder")) {
+pub(crate) fn run(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--revoked")
+        .ok_or("--revoked names the list to add to")?;
+    let entry = match (args.flag("--token"), args.flag("--holder")) {
         (Some(token), None) => {
             let id = Digest::from_hex(token)
                 .or_else(|| capability::id_of(token))

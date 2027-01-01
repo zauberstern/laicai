@@ -8,16 +8,13 @@ use crate::fresh::{FreshProof, Freshness};
 use crate::head::{Notary, SignedHead, TreeHead};
 use crate::tree::{self, ProofError, Tree};
 
-/// An append-only, notarised log of `(key, payload)` entries.
-///
-/// The key names *what* an entry is about (an account balance, a tool result,
-/// a booking proposal); the payload is the canonical bytes of what was said.
-/// Payloads are not kept: the log remembers hashes, and whoever needs the
-/// bytes keeps them (the archive does, for auditors).
+/// An append-only, notarised log of `(key, payload)` entries: what an entry
+/// is about, and the canonical bytes of what was said. It keeps hashes; the
+/// archive keeps the bytes.
 #[derive(Debug)]
 pub struct Log {
     tree: Tree,
-    keys: Vec<Digest>,
+    keys: tree::Row,
     fresh: Freshness,
     notary: Notary,
     head: Option<SignedHead>,
@@ -42,7 +39,7 @@ pub struct Receipt {
 /// Why a receipt was refused, either at issue or at verification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReceiptError {
-    /// No entry at that index.
+    /// No entry at that index, or one from before the log was told to forget.
     NoSuchEntry,
     /// A newer entry exists for the same key; quoting this one would mislead.
     Superseded {
@@ -64,17 +61,16 @@ impl Log {
     pub fn new(notary: Notary) -> Self {
         Self {
             tree: Tree::new(),
-            keys: Vec::new(),
+            keys: tree::Row::default(),
             fresh: Freshness::default(),
             notary,
             head: None,
         }
     }
 
-    /// Continues from an archive written by an earlier run of the same
-    /// notary: audits it in full, then takes up its entries and its last
-    /// head, so the next entry extends that history and a witness sees one
-    /// log across restarts.
+    /// Continues from an archive of the same notary: audits it in full and
+    /// takes up its entries and last head, so a witness sees one log across
+    /// restarts.
     ///
     /// # Errors
     ///
@@ -89,13 +85,11 @@ impl Log {
         Ok(self.take_up(rebuilt))
     }
 
-    /// [`Log::resume`], for a notary that has logged what its archive came
-    /// to at some point ([`archive::Stretch`]): the heads up to there are
-    /// not checked again when the bytes are the same ones. `vouched` is asked
-    /// about every entry in order and reads such a word off its key and
-    /// payload; it has to be sure from the key that nobody but the notary
-    /// could have put it there. Returns also the digest of the archive, to
-    /// go on with.
+    /// [`Log::resume`], without checking again the heads up to an
+    /// [`archive::Stretch`] the notary has logged, if the bytes are the same.
+    /// `vouched` reads that off an entry, and has to be sure from the key
+    /// that only the notary could have put it there. Returns also the
+    /// archive's digest, to go on with.
     ///
     /// # Errors
     ///
@@ -117,7 +111,7 @@ impl Log {
     fn take_up(&mut self, rebuilt: archive::Rebuilt) -> u64 {
         self.tree = rebuilt.tree;
         self.fresh = rebuilt.fresh;
-        self.keys = rebuilt.keys;
+        self.keys = rebuilt.keys.into();
         self.head = rebuilt.audit.last;
         self.len()
     }
@@ -129,6 +123,19 @@ impl Log {
         self.keys.push(key);
         self.fresh.bump(key, index);
         index
+    }
+
+    /// Forgets what only receipts for entries up to here would need. Call it
+    /// when they all have theirs: none can be issued for them afterwards.
+    /// What the log is and what it says next stay the same.
+    pub fn forget(&mut self) {
+        self.tree.forget(self.tree.len());
+        self.keys.forget(self.keys.len());
+    }
+
+    /// The latest entry for `key`, signed for or not.
+    pub fn latest(&self, key: &Digest) -> Option<u64> {
+        self.fresh.latest(key)
     }
 
     /// Number of entries.

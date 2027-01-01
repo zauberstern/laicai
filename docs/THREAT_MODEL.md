@@ -46,11 +46,11 @@ deployments into seventeen kinds. Here is where each one meets laicai.
 | Tool shadowing | Fixed tools, and a hash pin of their definitions in every listing. For somebody else's server, behind `laicai proxy` or `serve --servers`, a tool is listed only if an operator pinned it, and in the second case under its server's name, so two vendors cannot claim one. |
 | Data exfiltration | One client per capability; pseudonymised counterparties; sealed memos; a final byte-level scan for any string registered as sensitive, which withholds the answer if one appears. |
 | Package name squatting (tool or server) | Partly ours: the pin lets a client notice tools that are not the ones it approved. Installing the right binary is yours. |
-| Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. |
+| Indirect prompt injection | Untrusted text arrives as handles, never text. A proposal citing one is labelled untrusted, cannot be routine, and cannot post without a reviewer confirming they read it. They are told whose text it was, by name. |
 | Tool poisoning | Tool descriptions are ours, compiled into the binary and pinned. Another server's descriptions reach the agent through `laicai proxy` only as an operator approved them. |
 | Rug pull | The pin changes if the tools change; a client that remembers the pin will see it. Behind the proxy, a definition that changes by a byte stops being listed or callable, and the change is logged. |
 | Vulnerable client | Out of scope; but even a compromised client holds only one short-lived, one-client capability. |
-| Configuration drift | The policy is a file in version control (`--policy`), read at start and checked against a schema; one that does not hold stops the server. What must never be allowed is forbidden in rules compiled in, which no file can lift. |
+| Configuration drift | The policy is a file in version control (`--policy`), read at start and checked against a schema; one that does not hold stops the server. What must never be allowed is forbidden in rules compiled in, which no file can lift. `check-policy --prove` shows that of a file with a solver. |
 | Sandbox escape | No code execution, no shell, no file access through any tool. |
 | Vulnerable server | Rust with `unsafe` forbidden, bounded lines, headers, bodies, connections and queue, no panics on malformed input (property-tested on bytes, on requests and on HTTP), small dependency tree. |
 
@@ -65,11 +65,25 @@ what stopped each one; the test suite fails if any gets through, and
 draft against figures actually served, at the precision written. It does
 not check reasoning, and it skips dates, years and identifiers on purpose.
 A right figure in a wrong sentence passes, and so does one that was served
-about something else in the same currency.
+about something else in the same currency. A round amount such as
+`980,000 EUR` is read as rounded to its zeros, so a wrong round amount
+passes when a served one happens to round to it, as `0.98 million` always
+did.
 
 **Two proposals that are each fine.** Reservations count against
 balances and cost basis, so two returns of capital that each pass alone
 cannot together exceed the basis.
+
+**A payment order nobody gave.** Where the house file has keys, `laicai pay`
+does an order only if it is signed by the party whose money it is about, for
+this house, with a number above the party's last. A line that was made up,
+changed, given again or signed by somebody else leaves nothing in the
+journal. The numbers are in the journal, so whoever can put an empty one in
+its place can have old orders done again: a house that begins anew needs a
+new `opened` day. Whoever runs the house can still keep an order back or do one
+party's before another's, and whoever can change the house file can change
+the keys. A house file without keys believes its input, as `laicai market`
+does: whoever can write to it can pay from any account, for good.
 
 **The rubber stamp.** A human can still approve something wrong. laicai
 routes only clean proposals as routine, and clean means that somebody
@@ -84,10 +98,17 @@ and whose approval the policy denied.
 **A payment that fits a pattern.** Each payment can be in order and the
 series of them not. The reviewers of a call or a fee are shown the loop,
 the spread or the gathering it would complete among the client's own
-payments of thirty days. It is an observation and not a finding, and it
-stays from the agent, who might tell the client. Whoever waits longer than
+payments of thirty days. They also see how much of it can have come from an account
+the office watches. These are observations and not findings, and they
+stay from the agent, who might tell the client. Whoever waits longer than
 that, or goes through accounts the client has nothing to do with, is not
-seen.
+seen. The watch list is the office's own: laicai fetches none.
+
+**The same call twice.** A reminder, or a copy of an old call with a new
+date, asks for money that has been paid. Whoever approves a call is shown every
+payment of the same amount to the same holding, booked or waiting, also if
+this notice names another account or the agent another day. A copy with another amount is held to the notice and to what was
+promised to the fund, and nothing else.
 
 **Rewriting history.** Every head commits to everything before it; any
 two heads have a consistency proof; `laicai verify-log` replays the
@@ -144,10 +165,14 @@ no statement. What it cannot show is in
 [`concepts/recheck.md`](concepts/recheck.md).
 
 **The silent crowd.** Connections cost an attacker nothing and the server
-has 512. Once they are taken, the one that has waited longest gives way
-to the next arrival, starting with those that never showed a valid token.
-Many machines at once can still crowd a server; put the TLS proxy's own
-limits in front.
+has 512. Once they are taken, whoever holds the most gives one up to the next
+arrival, and all who never showed a valid token count as one. Asking and not
+reading the answer holds a seat no better than silence. A forged token is
+turned away before what follows it is read, and one agent has only so many
+requests and so much memory at a time, so it can slow itself and not the
+others ([0058](decisions/0058-nobody-at-the-door-keeps-the-others-out.md)).
+Many machines at once, or many agents who mean it together, can still crowd a
+server; put the TLS proxy's own limits in front.
 
 ## Known gaps
 
@@ -168,20 +193,38 @@ limits in front.
   another machine, or it witnesses nothing.
 - Evidence tells an agent whether its own figure matches a sealed
   document at a place it names. That is one bit per attempt out of a
-  text the agent may not read, and attempts are logged. `read_document`
+  text the agent may not read, and attempts are logged. So does a plan
+  that sets its own figure beside a sealed one: it is told that the gate
+  objects, and not to what amount. While one waits, whether another
+  proposal can still be reserved is a bit about what is left. Twenty-odd
+  attempts find an amount that way. The log has every one of them. The
+  reviewer's queue has only those that were reserved, and an agent can
+  see to it that none is. `read_document`
   tells it which documents are notices it can read, and which fields
   each one has.
-- Nothing notices that a document has been booked before. A notice stays
-  listed after its proposal is posted, and a statement line may be the
-  same dividend. The reviewer has to know what was booked.
+- What version 0.3.0 or an older one logged has no secret salt. An agent can
+  try guesses at a sealed amount, or at what another client's agent asked then,
+  against the hashes on its receipts, for as long as that log goes on.
+- That a history is whole rests on what the server wrote before each answer. A
+  server that lied there has signed a log that `verify-log` refuses, but whoever has
+  only the history cannot see that. The file has the salt of its question in it.
+- `laicai net` and `laicai proxy` put no secret salt in their logs. A party
+  to a netting can try guesses at its neighbour's statement against the hash
+  in its own receipt.
+- A document that was booked before is shown to the reviewer as that, and so is
+  a booking with the same figures (P13) or a call paid before (P11). A dividend
+  whose day or amount differs by anything is not, nor are the office file's own fees,
+  purchases and sales. There the reviewer still has to know what was booked.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
-  honest; what it leads to waits for a person either way.
+  honest; what it leads to waits for a person either way. The person sees
+  whose account the notice says it is. A forger can write the right name.
 - A vendor's tool that is allowed without review is a way out. An agent
   holds figures, and may have read text that wants them sent somewhere;
   arguments are searched for names and account numbers and not for
   figures. Give `review` to every tool that sends, writes or takes free
-  text.
+  text, and `bytes_a_day` to the server, so that what gets out by the others
+  before a person looks is small.
 - Vendors' servers run as child processes of the same user. They are not
   given laicai's environment, which does not stop a hostile program from
   looking for it. Run one you do not trust that far as another user, by
@@ -226,7 +269,8 @@ limits in front.
 - A wrong price loaded into laicai produces a consistent, receipted,
   wrong answer. Provenance is not truth.
 - The claim checker reads German and English number conventions; Swiss
-  apostrophes too. Other conventions are not yet covered. It checks
+  apostrophes and spaces between thousands too. Other conventions are not yet
+  covered. It checks
   figures and their kinds, not the sentence around them.
 
 Found something? [`SECURITY.md`](../SECURITY.md).

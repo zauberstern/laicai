@@ -1,21 +1,12 @@
 //! How a portfolio did, measured so that two people get the same number.
 //!
-//! Two measures, because they answer two questions.
+//! *Time-weighted* return is the manager's: each day's growth on the capital
+//! there that day, multiplied together. *Modified Dietz* is the client's:
+//! each flow weighted by the share of the period it was invested for.
 //!
-//! *Time-weighted* return asks how the manager did. Money the client paid
-//! in or took out is not the manager's doing, so each day's growth is
-//! measured on the capital that was there that day and the days are
-//! multiplied together. *Modified Dietz* asks how the client's money did
-//! over a period, weighting each flow by the share of the period it was
-//! invested for. It needs only an opening and a closing valuation.
-//!
-//! Performance figures are where spreadsheets disagree in the fourth
-//! decimal, and each party is sure the other rounded wrongly. Here a
-//! linked return is carried as an interval: every link is rounded down for
-//! the lower bound and up for the upper, so the true value lies between
-//! them. [`Growth::rate`] says whether the interval names one figure at a
-//! billionth. It nearly always does. A very narrow one can still lie across
-//! the point where one billionth rounds up to the next, and then it says so.
+//! A linked return is carried as an interval, every link rounded down for the
+//! lower bound and up for the upper. [`Growth::rate`] says whether that names
+//! one figure at a billionth.
 
 use laicai_core::{Ppb, Rounding, money::div_round};
 
@@ -126,9 +117,8 @@ impl Growth {
     }
 }
 
-/// Time-weighted growth over `days`, which must be in order, one entry per
-/// valuation. The first entry is the opening valuation; its flow is
-/// ignored, being part of what was valued.
+/// Time-weighted growth over `days`, in order, one entry per valuation. The
+/// first is the opening one, and its flow is part of what was valued.
 ///
 /// # Errors
 ///
@@ -145,9 +135,8 @@ pub fn time_weighted(days: &[Day], timing: Timing) -> Result<Growth, Unmeasured>
 }
 
 /// Growth `so_far`, carried from the valuation `before` to the next one,
-/// `after`. [`time_weighted`] is this, one pair of days after another, so
-/// a return that is kept can be carried on from any day and need not be
-/// begun again.
+/// `after`: one step of [`time_weighted`], so a kept return can go on from
+/// any day.
 ///
 /// # Errors
 ///
@@ -170,18 +159,15 @@ pub fn link(so_far: Growth, before: Day, after: Day, timing: Timing) -> Result<G
     so_far.then(result, base).ok_or(Unmeasured::OutOfRange)
 }
 
-/// Modified Dietz return from `opening` (the valuation at the close of day
-/// `from`) to `closing` (at the close of day `to`), given the flows in
-/// between as `(day, amount)`. A flow on day `d` is weighted by the share
-/// of the period that remained after it, `(to - d) / (to - from)`.
-///
-/// The whole expression is one fraction of integers, rounded once.
+/// Modified Dietz return from `opening` (at the close of day `from`) to
+/// `closing` (at the close of day `to`), with a flow on day `d` weighted by
+/// `(to - d) / (to - from)`. One fraction of integers, rounded once.
 ///
 /// # Errors
 ///
 /// [`Unmeasured::NoPeriod`] if `to` is not after `from` or a flow lies
-/// outside the period; [`Unmeasured::NoCapital`] if the weighted capital
-/// is not positive.
+/// outside the period; [`Unmeasured::NoCapital`] if the weighted capital is
+/// not positive.
 pub fn modified_dietz(
     opening: i128,
     closing: i128,
@@ -232,11 +218,8 @@ pub struct Revised {
 }
 
 /// What a correction to the books did to a reported return: the days that
-/// differ between the history `as_reported` and the history `as_known`
-/// now, and the growth under each.
-///
-/// A restatement that changes a client's performance figure is something
-/// they are owed an account of. This is the account.
+/// differ between `as_reported` and `as_known`, and the growth under each. A
+/// client is owed this account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Restatement {
     /// Days that were added, removed or changed, in order.

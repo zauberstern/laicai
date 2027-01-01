@@ -1,9 +1,6 @@
-//! A recorded day: the orders of each market, in sequence.
-//!
-//! In memory and in its file a day is the same: a table of markets and one
-//! run of sixteen-byte acts. The file ends in a digest of all of it, and a
-//! day is named by that digest: two people who trained on the same digest
-//! trained on the same orders.
+//! A recorded day: a table of markets and one run of sixteen-byte acts, the
+//! same in memory and in its file. The file ends in a digest of all of it,
+//! which names the day.
 
 use core::fmt;
 use std::sync::OnceLock;
@@ -59,6 +56,31 @@ pub enum Act {
         /// Its name.
         slot: u32,
     },
+    /// A price was heard from outside the market, another venue's say, in
+    /// whatever units the source has. It moves no order.
+    Heard {
+        /// The price.
+        price: u32,
+    },
+}
+
+/// The outside price, as far as a market has heard it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    /// The last price heard, or zero.
+    pub last: u32,
+    /// The last one heard before the market opened; if none was, the first
+    /// after.
+    pub open: u32,
+}
+
+impl Heard {
+    pub(super) const fn hear(&mut self, at: u32, opens: u32, price: u32) {
+        if at < opens || self.open == 0 {
+            self.open = price;
+        }
+        self.last = price;
+    }
 }
 
 /// An act and when it happened, in milliseconds after its market's first.
@@ -135,6 +157,7 @@ impl Moved {
                 quantity,
             } => (2 + u32::from(side == Side::Sell), 0, price, quantity),
             Act::Gone { slot } => (4, slot, 0, 0),
+            Act::Heard { price } => (5, 0, price, 0),
         };
         for word in [self.at, kind << 29 | slot, price, quantity] {
             out.extend_from_slice(&word.to_le_bytes());
@@ -163,6 +186,7 @@ impl Moved {
                 quantity,
             },
             4 if price == 0 && quantity == 0 => Act::Gone { slot },
+            5 if slot == 0 && quantity == 0 => Act::Heard { price },
             _ => return None,
         };
         Some(Moved { at, act })
@@ -184,12 +208,13 @@ impl Listing {
                 price, quantity, ..
             } => (1..cap).contains(&price) && quantity > 0,
             Act::Gone { slot } => slot < self.slots,
+            Act::Heard { price } => price > 0,
         };
         let worth = |act: &Act| match *act {
             Act::Rest { quantity, .. } | Act::Take { quantity, .. } => {
                 u128::from(quantity) * u128::from(cap)
             }
-            Act::Gone { .. } => 0,
+            Act::Gone { .. } | Act::Heard { .. } => 0,
         };
         self.opens <= self.closes
             && self.slots <= u32::MAX >> 3
@@ -371,6 +396,8 @@ pub struct Tape {
     pub slots: Vec<u64>,
     /// How many acts have been played.
     pub played: usize,
+    /// The outside price so far.
+    pub heard: Heard,
     until: u32,
     number: u64,
 }
@@ -381,6 +408,7 @@ impl Tape {
             orders: Orders::new(),
             slots: vec![0; usize::try_from(listing.slots).unwrap_or(0)],
             played: 0,
+            heard: Heard::default(),
             until: 0,
             number: 0,
         }
@@ -394,6 +422,9 @@ impl Tape {
             }
             self.number += 1;
             self.played += 1;
+            if let Act::Heard { price } = moved.act {
+                self.heard.hear(moved.at, listing.opens, price);
+            }
             self.act(&moved.act);
         }
         self.until = self.until.max(at);
@@ -428,6 +459,7 @@ impl Tape {
                     .orders
                     .take(&order, Kind::ImmediateOrCancel, usize::MAX);
             }
+            Act::Heard { .. } => {}
         }
     }
 }

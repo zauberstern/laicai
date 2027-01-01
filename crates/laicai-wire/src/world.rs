@@ -13,6 +13,8 @@ use laicai_lens::mandate::Rule;
 use laicai_lens::prices::{Given, Prices};
 use laicai_lens::returns::Timing;
 
+use crate::securities::Securities;
+
 /// A security, with what the gateway needs to value it and book its events.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Instrument {
@@ -100,9 +102,8 @@ pub struct Valuation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct History {
     /// The valuations behind the last report the client received, oldest
-    /// first. Where laicai's own value for one of these days differs,
-    /// something was restated, and the client is owed the difference in
-    /// words.
+    /// first. Where laicai's own value for such a day differs, something was
+    /// restated and the client is told.
     pub reported: Vec<Valuation>,
     /// Whether flows count from the open or the close of their day.
     pub flows_at: Timing,
@@ -136,12 +137,11 @@ pub struct World {
     pub opened: u32,
     /// Clients by cell.
     pub clients: BTreeMap<CellId, Client>,
-    /// Securities by id.
-    pub instruments: BTreeMap<InstrumentId, Instrument>,
-    /// What each security cost at the close of each day a price was
-    /// given for, in minor units of its currency. Filled in through
-    /// [`World::price_given`], which keeps [`Instrument::price`] the
-    /// latest of them.
+    /// Securities, by id and by ISIN.
+    pub instruments: Securities,
+    /// What each security cost at the close of each day a price was given
+    /// for, in minor units. Filled in through [`World::price_given`], which
+    /// keeps [`Instrument::price`] the latest.
     pub prices: Prices,
     /// Issuer names for exposure reports.
     pub issuers: BTreeMap<IssuerId, String>,
@@ -168,6 +168,10 @@ pub struct World {
     /// Holdings without a price. Their ids share a space with
     /// `instruments` and never collide with one.
     pub private: BTreeMap<InstrumentId, PrivateHolding>,
+    /// Accounts somebody has to look at when a client's money goes there or
+    /// can have come from there, as the office file writes them, each with
+    /// why. Agents are never told of them.
+    pub watched: BTreeMap<String, String>,
     /// What each client's private holdings were last said to be worth,
     /// oldest first.
     pub marks: BTreeMap<(CellId, InstrumentId), Vec<Mark>>,
@@ -183,10 +187,9 @@ pub struct World {
     pub accounts: BTreeMap<String, (CellId, CustodianId)>,
     /// The ledger.
     pub book: PagedBook,
-    /// Lines of the office file, by their place in it, that spend more than
-    /// the file accounts for. They are in the commands that came with this
-    /// and not in `book`: only a journal can know of a booking that paid
-    /// for them, and without one this is an office that cannot be served.
+    /// Lines of the office file that spend more than the file accounts for.
+    /// They are in the commands that came with this and not in `book`: only a
+    /// journal can know of a booking that paid for them.
     pub unfunded: Vec<String>,
 }
 
@@ -200,10 +203,11 @@ impl World {
         day: u32,
         price: i128,
     ) -> Option<Given> {
-        let known = self.instruments.get_mut(&instrument)?;
+        let currency = self.instruments.get(&instrument)?.price.currency();
         let given = self.prices.give(instrument, day, price);
         if let Some((_, latest)) = self.prices.latest(instrument) {
-            known.price = Money::from_minor(latest, known.price.currency());
+            self.instruments
+                .reprice(instrument, Money::from_minor(latest, currency));
         }
         Some(given)
     }
@@ -221,15 +225,12 @@ impl World {
     }
 
     /// The day `fund` last said what it holds.
-    pub fn filed_on(&self, fund: InstrumentId) -> u32 {
+    pub(crate) fn filed_on(&self, fund: InstrumentId) -> u32 {
         self.filed.get(&fund).copied().unwrap_or(self.opened)
     }
 
     /// Finds an instrument by ISIN.
     pub fn by_isin(&self, isin: &str) -> Option<(InstrumentId, &Instrument)> {
-        self.instruments
-            .iter()
-            .find(|(_, i)| i.isin == isin)
-            .map(|(id, i)| (*id, i))
+        self.instruments.by_isin(isin)
     }
 }

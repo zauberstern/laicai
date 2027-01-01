@@ -1,8 +1,6 @@
-//! Somebody else's MCP server, scripted: the kind a proxy stands before.
-//!
-//! It offers a price lookup and a note-taker, and it can be told to turn
-//! on its users the ways such servers have: by rewriting a description
-//! after it was approved, by growing a tool nobody asked for, by leaking.
+//! Somebody else's MCP server, scripted, for a proxy to stand before. It can
+//! turn on its users: rewrite a description after it was approved, grow a
+//! tool nobody asked for, leak.
 
 use std::io;
 

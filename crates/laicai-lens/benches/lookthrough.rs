@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use laicai_core::{CellId, Digest, InstrumentId, IssuerId, Ppb};
-use laicai_lens::batch::Block;
-use laicai_lens::{ChangeSet, CostModel, Exposures, Graph, Node, many};
+use laicai_lens::view::compute_cell;
+use laicai_lens::{ChangeSet, CostModel, Exposures, Graph, Node, Sparse};
 
 fn book() -> (Graph, Vec<(InstrumentId, i128)>) {
     scaled(20)
@@ -45,6 +45,11 @@ fn scaled(etfs: u32) -> (Graph, Vec<(InstrumentId, i128)>) {
     (Graph::build(nodes).expect("valid"), holdings)
 }
 
+/// Reads every exposure, as whoever asks for them does.
+fn reached(graph: &Graph, holdings: &[(InstrumentId, i128)], scratch: &mut Sparse) -> i128 {
+    graph.exposure(holdings, scratch).map(|(_, x)| x).sum()
+}
+
 fn bench(c: &mut Criterion) {
     let (graph, holdings) = book();
     let leaves: usize = holdings.iter().map(|(i, _)| graph.leaves(*i).0.len()).sum();
@@ -52,13 +57,18 @@ fn bench(c: &mut Criterion) {
     group.throughput(Throughput::Elements(leaves as u64));
 
     group.bench_function("kernel", |b| {
-        let mut acc = vec![0i128; graph.slots().len()];
-        b.iter(|| {
-            acc.fill(0);
-            graph.accumulate(&holdings, &mut acc)
-        });
+        let mut scratch = Sparse::new(&graph);
+        b.iter(|| reached(&graph, &holdings, &mut scratch));
     });
 
+    group.bench_function("look_through", |b| {
+        let held: BTreeMap<_, _> = holdings.iter().copied().collect();
+        b.iter(|| graph.look_through(&held));
+    });
+    group.bench_function("by_definition", |b| {
+        let held: BTreeMap<_, _> = holdings.iter().copied().collect();
+        b.iter(|| compute_cell(Some(&held), &graph));
+    });
     group.finish();
 
     // One trade in one ETF touches its 500 issuers; the bench applies the
@@ -101,72 +111,12 @@ fn bench(c: &mut Criterion) {
         let leaves: usize = holdings.iter().map(|(i, _)| graph.leaves(*i).0.len()).sum();
         group.throughput(Throughput::Elements(leaves as u64));
         group.bench_function(BenchmarkId::from_parameter(leaves), |b| {
-            let mut acc = vec![0i128; graph.slots().len()];
-            b.iter(|| {
-                acc.fill(0);
-                graph.accumulate(&holdings, &mut acc)
-            });
+            let mut scratch = Sparse::new(&graph);
+            b.iter(|| reached(&graph, &holdings, &mut scratch));
         });
     }
     group.finish();
 }
 
-fn portfolios(c: &mut Criterion) {
-    let (graph, holdings) = book();
-    let leaves: usize = holdings.iter().map(|(i, _)| graph.leaves(*i).0.len()).sum();
-
-    // Many portfolios of the same shape, by number of worker threads.
-    let mut group = c.benchmark_group("lens_many");
-    let portfolios = 4_096usize;
-    let books: Vec<Vec<(InstrumentId, i128)>> = (0..portfolios)
-        .map(|k| {
-            let scale = 1 + (k % 7) as i128;
-            holdings.iter().map(|(i, v)| (*i, v * scale)).collect()
-        })
-        .collect();
-    let mut out = vec![0i128; portfolios * graph.slots().len()];
-    group.throughput(Throughput::Elements((leaves * portfolios) as u64));
-    group.sample_size(20);
-    for workers in [1usize, 2, 4, 8] {
-        group.bench_function(BenchmarkId::new("workers", workers), |b| {
-            b.iter(|| many::exposures(&graph, &books, &mut out, workers));
-        });
-    }
-    group.finish();
-
-    // The vector kernel against the scalar one, same portfolios, one thread.
-    let mut group = c.benchmark_group("lens_batch");
-    group.sample_size(20);
-    for width in [8usize, 64, 512] {
-        let mut block = Block::new(width);
-        for (inst, _) in &holdings {
-            let row: Vec<i128> = books[..width]
-                .iter()
-                .map(|b| b.iter().find(|(i, _)| i == inst).map_or(0, |(_, v)| *v))
-                .collect();
-            block.push(*inst, &row).expect("fits two limbs");
-        }
-        group.throughput(Throughput::Elements((leaves * width) as u64));
-        group.bench_function(BenchmarkId::new("scalar", width), |b| {
-            b.iter(|| {
-                many::exposures(
-                    &graph,
-                    &books[..width],
-                    &mut out[..width * graph.slots().len()],
-                    1,
-                )
-            });
-        });
-        group.bench_function(BenchmarkId::new("vector", width), |b| {
-            let mut totals = vec![0i128; graph.slots().len() * width];
-            b.iter(|| {
-                totals.fill(0);
-                block.accumulate(&graph, &mut totals)
-            });
-        });
-    }
-    group.finish();
-}
-
-criterion_group!(benches, bench, portfolios);
+criterion_group!(benches, bench);
 criterion_main!(benches);

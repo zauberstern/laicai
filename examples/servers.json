@@ -5,6 +5,7 @@
         "prices-mcp",
         "--read-only"
       ],
+      "bytes_a_day": 100000,
       "clients": "any",
       "agents": "any",
       "tools": {

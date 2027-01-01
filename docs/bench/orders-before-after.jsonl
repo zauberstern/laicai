@@ -1,0 +1,10 @@
+{"session": "es-2", "asks": 4999993, "before_ms": 313.3, "after_ms": 234.6, "times_as_fast": 1.335}
+{"session": "gc-1", "asks": 4999993, "before_ms": 368.2, "after_ms": 297.8, "times_as_fast": 1.236}
+{"session": "mgc-1", "asks": 4999993, "before_ms": 345.7, "after_ms": 258.7, "times_as_fast": 1.336}
+{"session": "mnq-2", "asks": 4999993, "before_ms": 399.1, "after_ms": 313.2, "times_as_fast": 1.274}
+{"session": "l2-KXHIGHNY", "asks": 959125, "before_ms": 57.3, "after_ms": 48.7, "times_as_fast": 1.179}
+{"session": "hl-2026-12-15", "asks": 4421193, "before_ms": 390.0, "after_ms": 175.6, "times_as_fast": 2.221}
+{"session": "xyz-2026-12-15", "asks": 3780777, "before_ms": 315.8, "after_ms": 119.5, "times_as_fast": 2.643}
+{"session": "hip4-2026-12-10", "asks": 1185462, "before_ms": 83.3, "after_ms": 44.7, "times_as_fast": 1.864}
+{"session": "v2-2026_12_05", "asks": 770872, "before_ms": 95.9, "after_ms": 55.5, "times_as_fast": 1.729}
+{"session": "v1-2026_01_05", "asks": 4130462, "before_ms": 465.2, "after_ms": 195.2, "times_as_fast": 2.384}

@@ -1,7 +1,5 @@
-//! `laicai demo`: ten minutes in the life of a fictional office, in ten seconds.
-//!
-//! Everything here runs through the same code an agent would reach over MCP;
-//! the demo only narrates. All names, numbers and accounts are fictional.
+//! `laicai demo`: ten minutes in the life of a fictional office, in ten
+//! seconds, through the same code an agent reaches over MCP.
 
 use laicai_flow::{Actor, Grant, Issuer, Policy, Tool, capability};
 use laicai_seal::archive;
@@ -9,7 +7,7 @@ use laicai_sim::fixture::{self, ADLER};
 use laicai_wire::{Gateway, Keys, verify_result};
 use serde_json::{Value, json};
 
-use crate::{DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
+use crate::args::{Args, DEMO_ISSUER, DEMO_NOTARY, DEMO_PSEUDONYMS};
 
 /// Calls a tool through the JSON-RPC path, as an agent would.
 fn ask(gateway: &mut Gateway, id: u64, tool: &str, args: &Value) -> Value {
@@ -53,7 +51,7 @@ impl Tour {
     }
 }
 
-pub(crate) fn run() -> Result<(), String> {
+pub(crate) fn run(_: &Args) -> Result<(), String> {
     println!("laicai demo · Familie Adler's books, one AI agent, one adviser named Ben");
     let mut tour = capability_scene()?;
     worth(&mut tour);
@@ -63,7 +61,7 @@ pub(crate) fn run() -> Result<(), String> {
     misreading(&mut tour);
     notice(&mut tour);
     homework(&mut tour);
-    audit(&tour)?;
+    audit(&mut tour)?;
     println!();
     Ok(())
 }
@@ -275,17 +273,17 @@ fn homework(tour: &mut Tour) {
     }
 }
 
-fn audit(tour: &Tour) -> Result<(), String> {
+fn audit(tour: &mut Tour) -> Result<(), String> {
     scene("The auditor's turn");
     let notary = tour.gateway.notary();
-    let found = archive::audit(tour.gateway.archive(), &notary).map_err(|e| format!("{e:?}"))?;
+    let mut whole = tour.gateway.archive().to_vec();
+    let found = archive::audit(&whole, &notary).map_err(|e| format!("{e:?}"))?;
     println!(
         "{} answers, refusals and decisions logged under {} signed tree heads; replay agrees with every one",
         found.entries, found.heads
     );
-    let mut tampered = tour.gateway.archive().to_vec();
-    tampered[40] ^= 1;
-    match archive::audit(&tampered, &notary) {
+    whole[40] ^= 1;
+    match archive::audit(&whole, &notary) {
         Err(e) => println!("flip one bit in the archive and the audit stops: {e}"),
         Ok(_) => println!("a flipped bit went unnoticed, which must never happen"),
     }

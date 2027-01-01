@@ -1,35 +1,24 @@
 //! Look-through exposures as a maintained view.
 //!
-//! The view holds, per cell, the exposure to every issuer, stored *undivided*:
-//! `value_minor × weight_ppb`. Keeping the product unscaled is what makes the
-//! view linear, and linearity is what makes incremental maintenance exact.
-//! `(p + Δp)·w = p·w + Δp·w` holds for integers only if nobody divides in
-//! between; division happens once, when a figure is read.
-//!
-//! Changes arrive as two kinds of delta: holdings that moved (`Δh`) and funds
-//! whose composition changed (which change the flattened weights, `ΔF`).
-//! Exposure is a join of holdings with flattened weights, and the
-//! incremental form of a bilinear join is
+//! Every cell's exposure is kept *undivided*, `value_minor × weight_ppb`,
+//! because `(p + Δp)·w = p·w + Δp·w` holds for integers only if nobody
+//! divides in between. Division happens once, when a figure is read. Holdings
+//! that moved (`Δh`) and funds that were corrected (`ΔF`) then come in as in
+//! DBSP (Budiu et al., VLDB 2023, §4):
 //!
 //! ```text
 //! Δ(h ⋈ F) = Δh ⋈ F_old  +  h_new ⋈ ΔF
 //! ```
 //!
-//! which is DBSP's rule for incremental joins (Budiu et al., VLDB 2023, §4).
-//! It means a quarterly fund rebalance touches only the cells that hold the
-//! affected funds, not the whole book.
-//!
-//! Which way to refresh is a cost decision, made per change set by
-//! [`plan`], after Enzyme (Yadav et al., SIGMOD 2026): apply deltas, rebuild
-//! the dirty cells, or recompute everything. A change of *definition* (a new
-//! rule set, a new kernel version) always recomputes, because no delta can
-//! be trusted across a change in what the numbers mean.
+//! so a rebalanced fund touches only the cells that hold it. [`plan`] chooses
+//! by cost whether to apply deltas, rebuild the dirty cells, or work
+//! everything out again, which a change of definition always does.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use laicai_core::{CellId, Digest, InstrumentId, IssuerId, Ppb};
 
-use crate::graph::Graph;
+use crate::graph::{Graph, Sparse};
 
 /// Exposure to one issuer in minor units times parts per billion.
 pub type Scaled = i128;
@@ -229,17 +218,13 @@ impl Exposures {
                     }
                 }
                 self.move_holdings(change);
-                for cell in dirty {
-                    self.rebuild_cell(cell, new_graph);
-                }
+                self.rebuild(dirty, new_graph);
             }
             Strategy::Full(_) => {
                 self.move_holdings(change);
                 self.by_cell.clear();
                 let cells: Vec<CellId> = self.holdings.keys().copied().collect();
-                for cell in cells {
-                    self.rebuild_cell(cell, new_graph);
-                }
+                self.rebuild(cells, new_graph);
             }
         }
         self.definition = Some(change.definition);
@@ -293,12 +278,16 @@ impl Exposures {
         }
     }
 
-    fn rebuild_cell(&mut self, cell: CellId, graph: &Graph) {
-        let exp = compute_cell(self.holdings.get(&cell), graph);
-        if exp.is_empty() {
+    fn rebuild(&mut self, cells: impl IntoIterator<Item = CellId>, graph: &Graph) {
+        let mut scratch = Sparse::new(graph);
+        for cell in cells {
             self.by_cell.remove(&cell);
-        } else {
-            self.by_cell.insert(cell, exp);
+            let held = self.holdings.get(&cell).into_iter().flatten();
+            let held: Vec<_> = held.map(|(id, value)| (*id, *value)).collect();
+            let reached: BTreeMap<_, _> = graph.exposure(&held, &mut scratch).collect();
+            if !reached.is_empty() {
+                self.by_cell.insert(cell, reached);
+            }
         }
     }
 
@@ -365,15 +354,14 @@ impl Exposures {
     }
 }
 
-/// The largest holding, in minor units, the exact kernels are specified
-/// for. About 1.2 × 10²⁴: every asset on Earth, a million times over, in
-/// the smallest currency unit there is. Inside it no product or sum in
-/// this crate can overflow; the gateway refuses anything larger before
-/// it gets here.
+/// The largest holding, in minor units, the exact kernels are specified for:
+/// about 1.2 × 10²⁴, more than every asset on Earth. Inside it nothing in
+/// this crate overflows, and the gateway refuses anything larger.
 pub const MAX_HOLDING: i128 = 1 << 80;
 
-/// Exposure of one set of holdings, from scratch: the oracle the
-/// incremental paths are tested against.
+/// Exposure as its definition says it, one leaf at a time. The program
+/// answers with [`Graph::look_through`]; this is what the tests and the
+/// simulator hold that to.
 pub fn compute_cell(
     holdings: Option<&BTreeMap<InstrumentId, i128>>,
     graph: &Graph,

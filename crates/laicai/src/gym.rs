@@ -1,23 +1,15 @@
 //! `laicai gym`: a training ground for agents, on recorded days.
 //!
-//! ```text
-//! laicai gym build --rows <file> --out <day>   make a day of what a venue published
-//! laicai gym serve --day <day> ...             play games over stdin and stdout
-//! laicai gym check --record <file> --day ...   play a record again and say how each game ended
-//! ```
+//! `serve` writes one line of JSON, with the rules, the days and the names of
+//! the numbers an agent sees. After that both sides speak in frames: a length
+//! in bytes (four, little-endian) and that many bytes. A request is whole
+//! numbers of eight bytes, the first saying what is asked ([`ask`]). An
+//! answer begins with a zero and goes on in numbers, or with a one and goes
+//! on in words.
 //!
-//! `serve` first writes one line of JSON: the rules, the days, and the
-//! names of the numbers an agent sees. After that both sides speak in
-//! frames: a length in bytes (four, little-endian) and that many bytes. A
-//! request is whole numbers of eight bytes, the first of them saying what
-//! is asked ([`ask`]). An answer begins with a zero and goes on in numbers,
-//! or begins with a one and goes on in words.
-//!
-//! With `--record`, every start and every step is written to a file before
-//! it is played. A server started again with that file plays it through and
-//! goes on from there, and `check` plays it through and says how each game
-//! ended. A score therefore needs nobody's word for it: the record, the
-//! day's file and laicai are enough.
+//! With `--record` every start, copy and step is written down before it is played,
+//! so a server can go on from the file and `check` can play it again: a score
+//! needs nobody's word.
 
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -26,11 +18,14 @@ use std::path::Path;
 use laicai_book::journal::open_appendable;
 use laicai_core::Digest;
 use laicai_core::digest::Domain;
-use laicai_market::gym::rebuild::{read, rebuild};
-use laicai_market::gym::{ACTION, Day, Fee, Game, GameError, Hall, Pace, Rules, Start, fields};
+use laicai_market::gym::measure::{self, Measured};
+use laicai_market::gym::rebuild::{Guess, read, rebuild};
+use laicai_market::gym::{
+    ACTION, Day, Fee, Game, GameError, Hall, Pace, Reacts, Rules, Start, fields,
+};
 use serde_json::{Value, json};
 
-use crate::flag;
+use crate::args::{Args, read_bytes};
 
 /// What a request can ask, in its first number.
 mod ask {
@@ -46,6 +41,18 @@ mod ask {
     /// Check the books of the game at a table. Answered with the digest of
     /// its book, as four numbers.
     pub(super) const CHECK: i64 = 4;
+    /// Copy running games. How many, and for each: the table it is at and
+    /// the table the copy goes to. Answered with what the agents at the
+    /// copies see.
+    pub(super) const FORK: i64 = 5;
+    /// Play a step at some tables. How many, the tables, and their agents'
+    /// moves in that order. Answered with what the agents there see.
+    pub(super) const SOME: i64 = 6;
+
+    /// Whether a request changes a game, so that a record has to have it.
+    pub(super) fn plays(what: i64) -> bool {
+        matches!(what, START | STEP | FORK | SOME)
+    }
 }
 
 /// The most bytes one request may have.
@@ -53,76 +60,31 @@ const MOST: usize = 1 << 26;
 /// The most games one server plays at a time.
 const MOST_GAMES: u32 = 1 << 16;
 
-/// The flags of `serve` that a value follows.
-const SERVES: &[&str] = &[
-    "--day",
-    "--games",
-    "--agents",
-    "--steps",
-    "--step-ms",
-    "--step-acts",
-    "--depth",
-    "--hold",
-    "--taker-fee",
-    "--maker-fee",
-    "--threads",
-    "--record",
-];
-
-/// Refuses what nobody reads: a flag there is none of, one given twice, one
-/// without its value, a value without a flag. A misspelt fee would
-/// otherwise be no fee. A value follows each of `valued`, none follows
-/// `bare`, and `--day` may be given as often as there are days.
-fn only(args: &[String], valued: &[&str], bare: &[&str]) -> Result<(), String> {
-    let mut rest = args.iter().map(String::as_str);
-    let mut seen = Vec::new();
-    while let Some(name) = rest.next() {
-        if valued.contains(&name) {
-            rest.next()
-                .filter(|value| !value.starts_with("--"))
-                .ok_or_else(|| format!("{name} wants a value"))?;
-        } else if !bare.contains(&name) {
-            let known = [valued, bare].concat().join(", ");
-            return Err(format!("`{name}` means nothing here; there is {known}"));
-        }
-        if name != "--day" && seen.contains(&name) {
-            return Err(format!("{name} is given twice"));
-        }
-        seen.push(name);
-    }
-    Ok(())
-}
-
-pub(crate) fn run(args: &[String]) -> Result<(), String> {
-    match args.first().map(String::as_str) {
-        Some("build") => build(&args[1..]),
-        Some("serve") => serve(&args[1..]),
-        Some("check") => check(&args[1..]),
-        _ => Err("say `gym build`, `gym serve` or `gym check`".into()),
+/// Which orders are taken to have been cancelled.
+fn guess(args: &Args) -> Result<Guess, String> {
+    let seed = args.number("--seed")?;
+    match (args.flag("--cancels"), seed) {
+        (None | Some("newest"), None) => Ok(Guess::Newest),
+        (Some("drawn"), seed) => Ok(Guess::Drawn(seed.unwrap_or(1))),
+        (None | Some("newest"), Some(_)) => Err("--seed goes with --cancels drawn".into()),
+        (Some(other), _) => Err(format!("--cancels is newest or drawn, not `{other}`")),
     }
 }
 
-fn number(args: &[String], name: &str, otherwise: u32) -> Result<u32, String> {
-    match flag(args, name) {
-        None => Ok(otherwise),
-        Some(text) => text.parse().map_err(|_| {
-            format!(
-                "{name} wants a whole number up to {}, got `{text}`",
-                u32::MAX
-            )
-        }),
-    }
-}
-
-fn build(args: &[String]) -> Result<(), String> {
-    only(args, &["--rows", "--out", "--cap", "--tick"], &[])?;
-    let rows = flag(args, "--rows").ok_or("which rows? give --rows <file>")?;
-    let out = flag(args, "--out").ok_or("where to? give --out <file>")?;
-    let (cap, tick) = (number(args, "--cap", 1000)?, number(args, "--tick", 10)?);
-    let bytes = std::fs::read(rows).map_err(|e| format!("{rows}: {e}"))?;
+pub(crate) fn build(args: &Args) -> Result<(), String> {
+    let rows = args
+        .flag("--rows")
+        .ok_or("which rows? give --rows <file>")?;
+    let out = args.flag("--out").ok_or("where to? give --out <file>")?;
+    let (cap, tick) = (
+        args.number_or("--cap", 1000)?,
+        args.number_or("--tick", 10)?,
+    );
+    let bytes = read_bytes(rows)?;
     let sources = read(&bytes).map_err(|e| format!("{rows}: {e}"))?;
     drop(bytes);
-    let (day, fitted) = rebuild(cap, tick, &sources).map_err(|e| format!("{rows}: {e}"))?;
+    let (day, fitted) =
+        rebuild(cap, tick, &sources, guess(args)?).map_err(|e| format!("{rows}: {e}"))?;
     std::fs::write(out, day.to_bytes()).map_err(|e| format!("{out}: {e}"))?;
     let said = json!({
         "digest": day.digest().to_hex(),
@@ -132,6 +94,7 @@ fn build(args: &[String]) -> Result<(), String> {
         "orders_traded": fitted.takes,
         "cancelled": fitted.cancels,
         "cancelled_across": fitted.across,
+        "heard": fitted.heard,
         "traded": fitted.traded,
         "traded_with_nobody": fitted.unmet,
         "traded_at_a_better_price": fitted.better,
@@ -141,12 +104,58 @@ fn build(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Says how often an agent would have traded among orders whose places are
+/// known, and how often it does as each guess has them.
+pub(crate) fn measured(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--orders")
+        .ok_or("which orders? give --orders <file>")?;
+    let every = args.number_or("--every", 100)?;
+    let within = args.number_or("--within", 60_000)?;
+    if every == 0 {
+        return Err("--every runs from 1".into());
+    }
+    let events = measure::read(&read_bytes(path)?).map_err(|e| format!("{path}: {e}"))?;
+    let guesses = [Guess::Newest, Guess::Drawn(args.number_or("--seed", 1)?)];
+    let Measured {
+        rows,
+        unknown,
+        agents,
+        traded,
+        waited,
+        behind,
+        before,
+        guesses,
+    } = measure::measure(&events, every, within, &guesses);
+    let mut said = json!({
+        "rows": rows,
+        "of_no_order": unknown,
+        "agents": agents,
+        "traded": traded,
+        "still_waited": waited,
+        "came_behind": behind,
+        "then_behind": before,
+    });
+    for (name, judged) in ["newest", "drawn"].into_iter().zip(guesses) {
+        said[name] = json!({
+            "traded": judged.traded,
+            "wrongly": judged.wrongly,
+            "missed": judged.missed,
+            "then_behind": judged.before,
+            "off_by": judged.off,
+            "too_little_before": judged.sooner,
+        });
+    }
+    println!("{said}");
+    Ok(())
+}
+
 /// Every file named after a `--day`.
-fn days(args: &[String]) -> Result<Vec<Day>, String> {
-    let named = args.windows(2).filter(|w| w[0] == "--day").map(|w| &w[1]);
-    let days: Result<Vec<Day>, String> = named
+fn days(args: &Args) -> Result<Vec<Day>, String> {
+    let days: Result<Vec<Day>, String> = args
+        .every("--day")
         .map(|path| {
-            let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+            let bytes = read_bytes(path)?;
             Day::from_bytes(&bytes).map_err(|e| format!("{path}: {e}"))
         })
         .collect();
@@ -157,23 +166,30 @@ fn days(args: &[String]) -> Result<Vec<Day>, String> {
     Ok(days)
 }
 
-fn rules(args: &[String]) -> Result<Rules, String> {
-    let given = |name| args.iter().any(|a| a == name);
-    let pace = match (given("--step-ms"), given("--step-acts")) {
-        (true, true) => return Err("a step is --step-ms or --step-acts long, not both".into()),
-        (_, true) => Pace::Acts(number(args, "--step-acts", 0)?),
-        _ => Pace::Millis(number(args, "--step-ms", 1000)?),
+fn rules(args: &Args) -> Result<Rules, String> {
+    let given = |name| args.given(name);
+    let pace = if given("--step-acts") {
+        Pace::Acts(args.number_or("--step-acts", 0)?)
+    } else {
+        Pace::Millis(args.number_or("--step-ms", 1000)?)
     };
     let rules = Rules {
-        agents: number(args, "--agents", 1)?,
+        agents: args.number_or("--agents", 1)?,
         pace,
-        steps: number(args, "--steps", 300)?,
-        depth: number(args, "--depth", 5)?,
-        hold: number(args, "--hold", 50_000)?,
+        steps: args.number_or("--steps", 300)?,
+        depth: args.number_or("--depth", 5)?,
+        hold: args.number_or("--hold", 50_000)?,
         fee: Fee {
-            taker: number(args, "--taker-fee", 0)?,
-            maker: number(args, "--maker-fee", 0)?,
+            taker: args.number_or("--taker-fee", 0)?,
+            maker: args.number_or("--maker-fee", 0)?,
             curved: given("--fee-curved"),
+        },
+        reacts: match args.number("--impact")? {
+            Some(for_ten) => Some(Reacts {
+                for_ten,
+                fades: args.number_or("--impact-fades", 0)?,
+            }),
+            None => None,
         },
     };
     if rules.sound() {
@@ -183,14 +199,18 @@ fn rules(args: &[String]) -> Result<Rules, String> {
     }
 }
 
+/// What a record may hold. Copies and steps at some tables came with the
+/// second; a laicai of before says no to it instead of leaving them out.
+const VERSION: u32 = 2;
+
 /// The rules and the days, as the first line of a record has them.
 fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
     let (pace, length) = match rules.pace {
         Pace::Millis(n) => ("ms", n),
         Pace::Acts(n) => ("acts", n),
     };
-    json!({
-        "laicai_gym": 1,
+    let mut heading = json!({
+        "laicai_gym": VERSION,
         "games": games,
         "agents": rules.agents,
         "step": length,
@@ -202,13 +222,31 @@ fn heading(rules: &Rules, games: usize, days: &[Day]) -> Value {
         "maker_fee": rules.fee.maker,
         "fee_curved": rules.fee.curved,
         "days": days.iter().map(|d| d.digest().to_hex()).collect::<Vec<_>>(),
-    })
+    });
+    // Not there at all in a market that does not react, so that records
+    // from before there was one that does are still what they were.
+    if let Some(by) = rules.reacts {
+        heading["impact"] = by.for_ten.into();
+        heading["impact_fades"] = by.fades.into();
+    }
+    heading
+}
+
+fn first_kind(heading: &Value) -> bool {
+    heading["laicai_gym"] == 1
+}
+
+/// A heading as a laicai wrote it that knew no copies.
+fn as_first(heading: &Value) -> Value {
+    let mut heading = heading.clone();
+    heading["laicai_gym"] = json!(1);
+    heading
 }
 
 /// Reads a heading back: the rules and how many games.
 fn headed(line: &Value) -> Option<(Rules, usize)> {
     let small = |name: &str| u32::try_from(line.get(name)?.as_u64()?).ok();
-    if small("laicai_gym")? != 1 {
+    if !(1..=VERSION).contains(&small("laicai_gym")?) {
         return None;
     }
     let pace = match line.get("step_in")?.as_str()? {
@@ -226,6 +264,13 @@ fn headed(line: &Value) -> Option<(Rules, usize)> {
             taker: small("taker_fee")?,
             maker: small("maker_fee")?,
             curved: line.get("fee_curved")?.as_bool()?,
+        },
+        reacts: match line.get("impact") {
+            Some(_) => Some(Reacts {
+                for_ten: small("impact")?,
+                fades: small("impact_fades")?,
+            }),
+            None => None,
         },
     };
     let games = small("games").filter(|n| (1..=MOST_GAMES).contains(n))?;
@@ -257,6 +302,17 @@ fn answer(hall: &mut Hall, words: &[i64]) -> Result<Vec<i64>, String> {
         [ask::STEP, ref moves @ ..] => {
             hall.step(moves.to_vec()).map_err(told)?;
             hall.see(0..hall.games(), &mut out);
+        }
+        [ask::FORK, ref rest @ ..] => {
+            let copies = copies(rest)?;
+            let tables: Vec<usize> = copies.iter().map(|c| c.1).collect();
+            hall.fork(copies).map_err(told)?;
+            hall.see(tables, &mut out);
+        }
+        [ask::SOME, ref rest @ ..] => {
+            let (tables, moves) = some(rest)?;
+            hall.step_at(tables.clone(), moves.to_vec()).map_err(told)?;
+            hall.see(tables, &mut out);
         }
         [ask::LOOK] => {
             for table in 0..hall.games() {
@@ -311,18 +367,46 @@ fn starts(words: &[i64], agents: usize) -> Result<Vec<(usize, usize, Start)>, St
         .collect()
 }
 
-/// A record: a line of heading, and then frames, each a length, the same
-/// length with every bit turned over, a request, and a digest over it and
-/// everything before it.
-///
-/// The length is there twice so that a changed one is known for what it is.
-/// It would otherwise look like the end of a record cut short, and what
-/// comes after it would be dropped.
+fn copies(words: &[i64]) -> Result<Vec<(usize, usize)>, String> {
+    let wrong = "a copy is a count, and for each game the table it is at and the table it goes to";
+    let (count, rest) = words.split_first().ok_or(wrong)?;
+    let (pairs, left) = rest.as_chunks();
+    if !left.is_empty() || usize::try_from(*count) != Ok(pairs.len()) {
+        return Err(wrong.into());
+    }
+    let index = |n: i64| usize::try_from(n).map_err(|_| wrong.to_owned());
+    pairs
+        .iter()
+        .map(|[from, to]| Ok((index(*from)?, index(*to)?)))
+        .collect()
+}
+
+/// The tables that take a step, and what is left of the request: the moves.
+fn some(words: &[i64]) -> Result<(Vec<usize>, &[i64]), String> {
+    let wrong = "a step at some tables is a count, the tables, and their agents' moves";
+    let (count, rest) = words.split_first().ok_or(wrong)?;
+    let count = usize::try_from(*count).map_err(|_| wrong)?;
+    let (tables, moves) = rest.split_at_checked(count).ok_or(wrong)?;
+    let tables: Result<Vec<usize>, _> = tables.iter().map(|t| usize::try_from(*t)).collect();
+    let tables = tables.map_err(|_| wrong)?;
+    let mut each = tables.clone();
+    each.sort_unstable();
+    if let Some([table, _]) = each.windows(2).find(|pair| pair[0] == pair[1]) {
+        return Err(format!("table {table} is named twice in one step"));
+    }
+    Ok((tables, moves))
+}
+
+/// A record: a line of heading, and then frames, each a length, the length
+/// with every bit turned over, a request, and a digest of it and all before
+/// it. A single changed length would look like the end of a record cut short.
 struct Record {
     file: File,
     chain: Digest,
     /// How long the file is, if nobody else writes to it.
     long: u64,
+    /// Whether a laicai wrote it that knew no copies: it holds none.
+    first: bool,
 }
 
 /// A record as it was found.
@@ -403,16 +487,33 @@ impl Record {
         file.read_to_end(&mut bytes).map_err(failed)?;
         let line = heading.to_string();
         // Nothing yet, or a first line that was cut short.
-        if line.as_bytes().starts_with(&bytes) {
+        let old = as_first(heading).to_string();
+        if [&line, &old]
+            .iter()
+            .any(|l| l.as_bytes().starts_with(&bytes))
+        {
             file.set_len(0).map_err(failed)?;
             file.write_all(format!("{line}\n").as_bytes())
                 .map_err(failed)?;
             let chain = chained(Digest::default(), line.as_bytes());
             let long = size(line.len() + 1);
-            return Ok((Record { file, chain, long }, 0));
+            let record = Record {
+                file,
+                chain,
+                long,
+                first: false,
+            };
+            return Ok((record, 0));
         }
         let found = find(&bytes).map_err(|e| format!("{path}: {e}"))?;
-        if found.heading != *heading {
+        let first = first_kind(&found.heading);
+        if found.heading
+            != if first {
+                as_first(heading)
+            } else {
+                heading.clone()
+            }
+        {
             return Err(format!(
                 "{path}: this record was made with other rules or other days"
             ));
@@ -429,7 +530,13 @@ impl Record {
             let _ = answer(hall, &words(request)?);
         }
         let (chain, long) = (found.chain, size(found.good));
-        Ok((Record { file, chain, long }, found.requests.len()))
+        let record = Record {
+            file,
+            chain,
+            long,
+            first,
+        };
+        Ok((record, found.requests.len()))
     }
 
     /// Writes a request down, unless somebody else has written to the file
@@ -461,16 +568,15 @@ fn size(bytes: usize) -> u64 {
     u64::try_from(bytes).unwrap_or(u64::MAX)
 }
 
-fn threads(args: &[String]) -> Result<usize, String> {
+fn threads(args: &Args) -> Result<usize, String> {
     let there = std::thread::available_parallelism().map_or(1, usize::from);
     let there = u32::try_from(there).unwrap_or(1);
-    usize::try_from(number(args, "--threads", there)?.clamp(1, 1024)).map_err(|e| e.to_string())
+    usize::try_from(args.number_or("--threads", there)?.clamp(1, 1024)).map_err(|e| e.to_string())
 }
 
-fn serve(args: &[String]) -> Result<(), String> {
-    only(args, SERVES, &["--fee-curved"])?;
+pub(crate) fn serve(args: &Args) -> Result<(), String> {
     let rules = rules(args)?;
-    let games = number(args, "--games", 1)?;
+    let games = args.number_or("--games", 1)?;
     if games == 0 || games > MOST_GAMES {
         return Err(format!("--games runs from 1 to {MOST_GAMES}"));
     }
@@ -480,7 +586,7 @@ fn serve(args: &[String]) -> Result<(), String> {
     let mut hello = heading(&rules, games, hall.days());
     let mut record = None;
     let mut resumed = 0;
-    if let Some(path) = flag(args, "--record") {
+    if let Some(path) = args.flag("--record") {
         let (opened, played) = Record::open(path, &hello, &mut hall)?;
         (record, resumed) = (Some(opened), played);
     }
@@ -514,7 +620,14 @@ fn serve(args: &[String]) -> Result<(), String> {
         .map_err(gone)?;
     while let Some(request) = next(&mut requests)? {
         let done = words(&request).and_then(|words| {
-            if let (Some(record), Some(&(ask::START | ask::STEP))) = (&mut record, words.first()) {
+            if let Some(record) = &mut record
+                && words.first().is_some_and(|what| ask::plays(*what))
+            {
+                if record.first && matches!(words[0], ask::FORK | ask::SOME) {
+                    return Err("this record is from before games were copied; \
+                                begin a new one"
+                        .into());
+                }
                 // Not an answer to the asker: a server that cannot keep the
                 // record it was told to keep does not go on.
                 record.add(&request).map_err(|e| format!("\0{e}"))?;
@@ -559,10 +672,11 @@ fn next(from: &mut impl Read) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(request))
 }
 
-fn check(args: &[String]) -> Result<(), String> {
-    only(args, &["--record", "--day", "--threads"], &[])?;
-    let path = flag(args, "--record").ok_or("which record? give --record <file>")?;
-    let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+pub(crate) fn check(args: &Args) -> Result<(), String> {
+    let path = args
+        .flag("--record")
+        .ok_or("which record? give --record <file>")?;
+    let bytes = read_bytes(path)?;
     let found = find(&bytes).map_err(|e| format!("{path}: {e}"))?;
     if found.good < bytes.len() {
         return Err(format!(
@@ -573,27 +687,39 @@ fn check(args: &[String]) -> Result<(), String> {
     let wrong = || format!("{path}: its first line is not one laicai writes");
     let (rules, games) = headed(&found.heading).ok_or_else(wrong)?;
     let days = days(args)?;
-    if heading(&rules, games, &days) != found.heading {
+    let whole = heading(&rules, games, &days);
+    if found.heading
+        != if first_kind(&found.heading) {
+            as_first(&whole)
+        } else {
+            whole
+        }
+    {
         return Err(format!(
             "{path}: it was not made with these days, in this sequence"
         ));
     }
     let mut hall = Hall::new(days, rules, games, threads(args)?).map_err(|e| e.to_string())?;
     let mut out = BufWriter::new(io::stdout().lock());
-    let (mut started, mut ended, mut refused) = (0, 0u64, 0u64);
+    let (mut started, mut forked, mut ended, mut refused) = (0, 0, 0u64, 0u64);
     for request in &found.requests {
         let words = words(request)?;
         let done = answer(&mut hall, &words);
         refused += u64::from(done.is_err());
-        match *words {
+        let moved = match *words {
             [ask::START, count, ..] if done.is_ok() => {
                 started += count;
                 continue;
             }
-            [ask::STEP, ..] if done.is_ok() => {}
+            [ask::FORK, count, ..] if done.is_ok() => {
+                forked += count;
+                continue;
+            }
+            [ask::STEP, ..] if done.is_ok() => (0..hall.games()).collect(),
+            [ask::SOME, ref rest @ ..] if done.is_ok() => some(rest)?.0,
             _ => continue,
-        }
-        for table in 0..hall.games() {
+        };
+        for table in moved {
             let day = hall.day(table).map(Day::digest).unwrap_or_default();
             let end = |g: &Game| g.over().then(|| ending(table, day, g));
             let Some(Some(line)) = hall.look(table, end) else {
@@ -603,11 +729,13 @@ fn check(args: &[String]) -> Result<(), String> {
             writeln!(out, "{}", line?).map_err(|e| format!("writing answers: {e}"))?;
         }
     }
-    // Whoever started more games than ended has not shown how the rest went.
+    // Whoever started or copied more games than ended has not shown how the
+    // rest went, and a game that was copied was tried in more ways than one.
     let said = json!({
         "requests": found.requests.len(),
         "refused": refused,
         "started": started,
+        "forked": forked,
         "ended": ended,
     });
     writeln!(out, "{said}")

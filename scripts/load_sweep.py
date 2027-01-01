@@ -40,7 +40,8 @@ def measure(address, token, connections, tool="nav"):
         capture_output=True, text=True, check=True,
     ).stdout
     requests, failed, rate = map(int, re.search(r"(\d+) requests, (\d+) not answered with 200, (\d+) per second", said).groups())
-    p50, p90, p99, p999, worst = map(int, re.search(r"p50 (\d+), p90 (\d+), p99 (\d+), p99.9 (\d+), max (\d+)", said).groups())
+    # Each is followed by its interval, which is not kept.
+    p50, p90, p99, p999, worst = (int(re.search(rf"\b{name} (\d+)", said)[1]) for name in ("p50", "p90", "p99", r"p99\.9", "max"))
     if failed:
         sys.exit(f"{failed} of {requests} requests failed at {connections} connections")
     return {"connections": connections, "per_second": rate, "p50_us": p50, "p90_us": p90, "p99_us": p99, "p999_us": p999, "max_us": worst}

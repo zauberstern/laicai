@@ -104,6 +104,11 @@ def polymarket_onchain(src):
 
 def hyperliquid(src):
     t = pq.read_table(src, columns=["coin", "price", "size", "side", "timestamp", "order_id", "trade_id", "address", "crossed"])
+    # On its outcome markets some shares change hands for nothing. An order
+    # has a price, so those rows are left out, both sides of them.
+    asked = len(t)
+    t = t.filter(pc.greater(t["price"].cast(pa.float64()), 0.0))
+    for_nothing = (asked - len(t) + 1) // 2
     t = t.take(pc.sort_indices(t, sort_keys=[("trade_id", "ascending"), ("crossed", "descending")]))
     trade = t["trade_id"].to_numpy()
     crossed = t["crossed"].to_numpy(zero_copy_only=False)
@@ -131,7 +136,7 @@ def hyperliquid(src):
     ticks = np.maximum(1, np.rint(price * scale[inst])).astype(np.int64)
     units = np.maximum(1, np.rint(price * size * 1e6 / ticks)).astype(np.int64)
     when = takers["timestamp"].cast(pa.int64()).to_numpy()
-    return inst, maker, taker, sells, (takers["order_id"].to_numpy(), when), ticks, units, coins, wallets, left_out
+    return inst, maker, taker, sells, (takers["order_id"].to_numpy(), when), ticks, units, coins, wallets, left_out + for_nothing
 
 
 def kalshi(src, day):

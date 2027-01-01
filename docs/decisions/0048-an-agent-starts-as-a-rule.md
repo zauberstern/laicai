@@ -1,6 +1,7 @@
 # 0048: An agent starts as a rule, and is kept only if it beats it on the same games
 
-Status: accepted (2026-12-25), and built.
+Status: accepted (2026-12-25), and built. Point 3 was taken back by
+[0084](0084-a-game-is-copied.md): the days an agent is judged on are kept for that.
 
 The training ground's own agents were trained by PPO from nothing, and on
 the twenty test days they lost to a plain schedule by $3.70 a game
@@ -49,7 +50,7 @@ than elsewhere.
   0.63 ahead), and $2.92 ahead of the PPO networks (0.43 to 5.47). What
   the gate let through is $0.11 behind, but eight of those ten are TWAP
   itself. The numbers and what they do not show are in
-  [the benchmarks](../BENCHMARKS.md#starting-from-the-schedule).
+  [the benchmarks](../benchmarks/gym.md#starting-from-the-schedule).
 - The replays are slow: each game is played 33 times. 9,600 games take 27
   minutes on four cores.
 - The gate lets through more than it should. It judges on the three days

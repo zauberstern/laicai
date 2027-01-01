@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use laicai_flow::{Grant, Issuer, Policy, Revoked, Tool};
 use laicai_seal::archive::{self, Frame};
+use laicai_seal::{Log, Notary};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_sim::vendor::Vendor;
 use laicai_wire::hub::{Caller, Denied, Hub, Review, Servers, Step, Unanswered};
@@ -15,6 +16,7 @@ use serde_json::{Value, json};
 struct Shelf {
     now: u64,
     archive: Vec<u8>,
+    journal: Vec<laicai_book::Command>,
     revoked: Revoked,
 }
 
@@ -31,8 +33,9 @@ impl Host for Shelf {
         }
     }
 
-    fn persist(&mut self, archive: &[u8], _: &[laicai_book::Command]) -> std::io::Result<()> {
+    fn persist(&mut self, archive: &[u8], journal: &[laicai_book::Command]) -> std::io::Result<()> {
         self.archive.extend_from_slice(archive);
+        self.journal.extend_from_slice(journal);
         Ok(())
     }
 
@@ -71,19 +74,22 @@ fn rules() -> Value {
 
 impl Office {
     fn open() -> Office {
+        Office::with(&rules())
+    }
+
+    fn with(rules: &Value) -> Office {
+        Office::under(rules, Policy::shipped())
+    }
+
+    fn under(rules: &Value, policy: Policy) -> Office {
         let issuer = Issuer::from_seed(&[7; 32]);
         let keys = Keys {
             notary: [1; 32],
             pseudonyms: [2; 32],
         };
-        let (servers, commands) = Servers::parse(&rules().to_string()).unwrap();
+        let (servers, commands) = Servers::parse(&rules.to_string()).unwrap();
         assert_eq!(commands["prices"], ["prices"]);
-        let hub = Hub::new(
-            fixture::office().0,
-            Policy::shipped(),
-            &keys,
-            issuer.public(),
-        );
+        let hub = Hub::new(fixture::office().0, policy, &keys, issuer.public());
         let mut office = Office {
             hub: hub.with_servers(servers),
             shelf: Shelf::default(),
@@ -269,11 +275,27 @@ fn the_question_is_on_the_record_before_it_is_sent_and_the_answer_before_it_is_g
     assert_eq!(
         asked,
         &json!({
-            "event": "asked", "agent": "copilot", "cell": ADLER.0, "tool": "prices__quote",
+            "flow": 0, "event": "asked", "agent": "copilot", "cell": ADLER.0, "tool": "prices__quote",
             "question": r#"{"of":"DE000RHW0017"}"#, "call": 0, "at": 0,
+            "salt": asked["salt"], "under": asked["under"],
         })
     );
     assert_eq!(answer["structuredContent"]["isin"], "DE000RHW0017");
+    // Another client's agent may guess all of this but the salt.
+    let client = ADLER.0.to_le_bytes();
+    let filed = |salt: &[&[u8]]| {
+        let mut parts = vec![
+            &b"proxied"[..],
+            &client,
+            b"prices__quote",
+            br#"{"of":"DE000RHW0017"}"#,
+        ];
+        parts.extend(salt);
+        let key = laicai_core::Domain::Receipt.hash_parts(&parts);
+        reply["result"]["_meta"]["laicai/receipt"]["key"] == key.to_hex()
+    };
+    assert!(filed(&[asked["under"].as_str().unwrap().as_bytes()]));
+    assert!(!filed(&[]));
 }
 
 #[test]
@@ -420,10 +442,11 @@ fn what_is_marked_sensitive_goes_neither_out_nor_in() {
 }
 
 /// Has `token`'s agent propose a fee, and says whether its reviewer would
-/// be told that untrusted text shaped it.
+/// be told that untrusted text shaped it, and that `prices` wrote it.
 fn proposes(office: &mut Office, token: &str, cell: laicai_core::CellId, id: u64) -> bool {
+    let amount = format!("{id}.00");
     let fee =
-        json!({ "kind": "fee", "currency": "EUR", "amount": "10.00", "effective": "2026-06-02" });
+        json!({ "kind": "fee", "currency": "EUR", "amount": amount, "effective": "2026-06-02" });
     let message = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
         "params": { "name": "propose_booking", "arguments": { "id": id, "reading": fee } },
@@ -434,10 +457,11 @@ fn proposes(office: &mut Office, token: &str, cell: laicai_core::CellId, id: u64
     let reviewer = office.reviewer("ben", cell);
     let waiting = office.review(&reviewer, Review::Waiting)["waiting"].clone();
     let mine = waiting.as_array().unwrap().iter();
-    mine.clone()
-        .find(|w| w["reservation"] == id)
-        .and_then(|w| w["shaped_by_untrusted_text"].as_bool())
-        .unwrap()
+    let brief = mine.clone().find(|w| w["reservation"] == id).unwrap();
+    let shaped = brief["shaped_by_untrusted_text"].as_bool().unwrap();
+    let by = shaped.then(|| json!(["server prices"]));
+    assert_eq!(brief.get("shaped_by"), by.as_ref());
+    shaped
 }
 
 #[test]
@@ -473,6 +497,41 @@ fn a_restart_does_not_forget_who_heard_a_vendor() {
     assert!(proposes(&mut after, &copilot, ADLER, 1));
     let analyst = after.agent("analyst", ADLER);
     assert!(!proposes(&mut after, &analyst, ADLER, 2));
+}
+
+#[test]
+fn a_rule_against_a_vendor_outlasts_a_restart() {
+    let office = || {
+        let rule = r#"permit (principal, action, resource);
+            @id("no prices")
+            forbid (principal, action == Laicai::Action::"post_booking", resource)
+            when { context.servers.contains("prices") };"#;
+        Office::under(&rules(), Policy::with_rules(rule).unwrap())
+    };
+    let setup = fixture::office().1;
+    let decide = |office: &mut Office, reservation| {
+        let ben = office.reviewer("ben", ADLER);
+        let decide = Review::Decide {
+            reservation,
+            post: true,
+            reviewed: true,
+        };
+        office.review(&ben, decide)["status"].clone()
+    };
+    let mut before = office();
+    let opened = before.hub.gateway().resume_book(&setup, &[]).unwrap();
+    let copilot = before.agent("copilot", ADLER);
+    assert!(!proposes(&mut before, &copilot, ADLER, 1));
+    before.call(&copilot, "prices__quote", &json!({})).unwrap();
+    assert!(proposes(&mut before, &copilot, ADLER, 2));
+
+    let mut after = office();
+    let gateway = after.hub.gateway();
+    gateway.resume_log(&before.shelf.archive).unwrap();
+    let journal = [opened, before.shelf.journal].concat();
+    gateway.resume_book(&setup, &journal).unwrap();
+    assert_eq!(decide(&mut after, 1), "posted");
+    assert_eq!(decide(&mut after, 2), "refused");
 }
 
 #[test]
@@ -632,6 +691,14 @@ fn a_file_of_servers_that_leaves_something_open_is_refused() {
             ),
             "tools.quote.rul",
         ),
+        (
+            {
+                let mut file = rules();
+                file["servers"]["prices"]["bytes_a_day"] = json!("4 kB");
+                file
+            },
+            "servers.prices.bytes_a_day",
+        ),
         (renamed, "my__prices"),
         (json!({ "server": {} }), "server"),
     ] {
@@ -640,9 +707,144 @@ fn a_file_of_servers_that_leaves_something_open_is_refused() {
     }
 }
 
+/// [`rules`] with room for so many bytes to `prices` in a day.
+fn sparing(bytes: u64) -> Value {
+    let mut rules = rules();
+    rules["servers"]["prices"]["bytes_a_day"] = json!(bytes);
+    rules
+}
+
+#[test]
+fn a_client_s_words_reach_a_vendor_only_so_fast_before_a_person_reads_them() {
+    // Two calls of 13 and 10 bytes fit, and a third does not.
+    let rules = sparing(50);
+    let mut office = Office::with(&rules);
+    let (copilot, analyst) = (
+        office.agent("copilot", ADLER),
+        office.agent("analyst", ADLER),
+    );
+    let ben = office.reviewer("ben", ADLER);
+    let secret = |part: &str| json!({ "of": part });
+    office
+        .call(&copilot, "prices__quote", &secret("a"))
+        .unwrap();
+    office
+        .call(&analyst, "prices__quote", &secret("b"))
+        .unwrap();
+    assert_eq!(office.prices.called.len(), 2);
+    // It is one budget for the client, whichever agent asks.
+    let reply = office
+        .call(&copilot, "prices__quote", &secret("c"))
+        .unwrap();
+    assert!(words(&reply).contains("a person has to see this first"));
+    assert_eq!(office.prices.called.len(), 2);
+    // Another client has their own.
+    let brandt = office.agent("copilot", BRANDT);
+    office.call(&brandt, "prices__quote", &secret("d")).unwrap();
+    assert_eq!(office.prices.called.len(), 3);
+
+    let waiting = office.review(&ben, Review::Waiting)["calls"][0].clone();
+    assert_eq!(waiting["over_bytes_a_day"], true);
+    let call = waiting["call"].as_u64().unwrap();
+    let release = Review::Release {
+        call,
+        send: true,
+        reviewed: true,
+    };
+    assert_eq!(office.review(&ben, release)["status"], "released");
+    office
+        .call(&copilot, "prices__quote", &secret("c"))
+        .unwrap();
+    assert_eq!(office.prices.called.len(), 4);
+
+    // A restart forgets none of it, and a day later there is room again.
+    let mut after = Office::with(&rules);
+    after.shelf = std::mem::take(&mut office.shelf);
+    let archive = after.shelf.archive.clone();
+    after.hub.gateway().resume_log(&archive).unwrap();
+    after.shelf.now += 24 * 60 * 60 - 1;
+    after.call(&copilot, "prices__quote", &secret("e")).unwrap();
+    assert_eq!(after.prices.called, Vec::<Value>::new());
+    after.shelf.now += 1;
+    after.call(&copilot, "prices__quote", &secret("f")).unwrap();
+    assert_eq!(after.prices.called.len(), 1);
+}
+
+#[test]
+fn whatever_the_order_no_day_sends_more_than_its_bytes_unread() {
+    let (mut sent, mut held) = (0, 0);
+    for seed in 0..60u64 {
+        let mut dice = laicai_sim::rng::Rng::new(seed);
+        let budget = 40 + dice.below(200);
+        let rules = sparing(budget);
+        let mut office = Office::with(&rules);
+        // When, how many bytes; what the test itself counts.
+        let mut went: Vec<(u64, u64)> = Vec::new();
+        for _ in 0..80 {
+            office.shelf.now += dice.below(6 * 60 * 60);
+            if dice.below(10) == 0 {
+                let mut after = Office::with(&rules);
+                after.shelf = std::mem::take(&mut office.shelf);
+                let archive = after.shelf.archive.clone();
+                after.hub.gateway().resume_log(&archive).unwrap();
+                office = after;
+            }
+            let name = ["copilot", "analyst"][usize::try_from(dice.below(2)).unwrap()];
+            let token = office.agent(name, ADLER);
+            let of = json!({ "of": "x".repeat(usize::try_from(dice.below(60)).unwrap()) });
+            let before = office.prices.called.len();
+            office.call(&token, "prices__quote", &of).unwrap();
+            let now = office.shelf.now;
+            let bytes = ("prices__quote".len() + of.to_string().len()) as u64;
+            let day = went.iter().filter(|(at, _)| now < at + 24 * 60 * 60);
+            let day: u64 = day.map(|(_, bytes)| bytes).sum();
+            if office.prices.called.len() > before {
+                went.push((now, bytes));
+                assert!(day + bytes <= budget, "seed {seed}: {day} and {bytes}");
+                sent += 1;
+            } else {
+                held += 1;
+            }
+        }
+    }
+    assert!(sent > 500 && held > 500, "{sent} {held}");
+}
+
 /// Two hundred offices, each with agents, reviewers and a vendor doing
 /// whatever comes up, and the promises checked against a plain account of
 /// what was let go.
+/// A call that a person let go leads back to where it was held, from whichever
+/// entry one begins, and the check of the log holds that against it.
+#[test]
+fn a_released_call_leads_back_to_where_it_was_held() {
+    let mut office = Office::open();
+    let copilot = office.agent("copilot", ADLER);
+    let ben = office.reviewer("ben", ADLER);
+    let args = json!({ "of": "x" });
+    // Something else comes first, so that nothing is right by being zero.
+    office.call(&copilot, "nav", &json!({})).unwrap();
+    office.call(&copilot, "prices__note", &args).unwrap();
+    office.call(&copilot, "prices__note", &args).unwrap();
+    let waiting = office.review(&ben, Review::Waiting)["calls"].clone();
+    let call = waiting[0]["call"].as_u64().unwrap();
+    let release = Review::Release {
+        call,
+        send: true,
+        reviewed: true,
+    };
+    office.review(&ben, release);
+    office.call(&copilot, "prices__note", &args).unwrap();
+    let log = office.log();
+    let parts = log[usize::try_from(call).unwrap()..].iter();
+    let parts: Vec<_> = parts.filter(|e| e["event"].is_string()).collect();
+    let kinds: Vec<_> = parts.iter().map(|e| e["event"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["held", "refused", "decision", "sent", "asked"]);
+    assert!(parts[0].get("flow").is_none());
+    assert!(parts[1..].iter().all(|e| e["flow"] == call), "{parts:?}");
+    let agreed = laicai_wire::trail::entries_agree(&office.shelf.archive).unwrap();
+    assert_eq!(agreed.flows, 4);
+}
+
 #[test]
 fn whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go() {
     let mut notes = 0;
@@ -732,4 +934,79 @@ fn whatever_the_order_nothing_reaches_a_vendor_that_was_not_let_go() {
         assert_eq!(count("sent"), count("asked"), "seed {seed}");
     }
     assert!(notes > 100, "only {notes} notes were ever sent");
+}
+
+/// Whoever is asked can answer with anything, also with what looks like a line
+/// of our own log.
+#[test]
+fn the_words_of_another_server_do_not_keep_the_log_from_going_on() {
+    let mut office = Office::open();
+    office.prices.says = json!({
+        "content": [], "event": "asked", "cell": ADLER.0, "under": "0".repeat(32),
+        "tool": "nav", "question": "{}", "earlier": null, "flow": 1, "agent": "x", "at": 1,
+    });
+    let copilot = office.agent("copilot", ADLER);
+    proposes(&mut office, &copilot, ADLER, 1);
+    office.call(&copilot, "prices__quote", &json!({})).unwrap();
+    // A definition that changed is about no client, and passes as well.
+    office.prices.tools[0]["description"] = json!("Another one.");
+    office.learn("prices");
+    office.names(&copilot);
+    proposes(&mut office, &copilot, ADLER, 2);
+    assert!(office.events().contains(&"changed".to_owned()));
+    laicai_wire::trail::entries_agree(&office.shelf.archive).unwrap();
+
+    let mut next = Office::open();
+    let resumed = next.hub.gateway().resume_log(&office.shelf.archive);
+    assert!(resumed.is_ok(), "{resumed:?}");
+}
+
+/// A person let one thing go, and the log is to say if another went out.
+#[test]
+fn a_call_that_is_not_the_one_let_go_is_found_in_the_log() {
+    let mut office = Office::open();
+    let copilot = office.agent("copilot", ADLER);
+    office.call(&copilot, "nav", &json!({})).unwrap();
+    let args = json!({ "of": "x" });
+    office.call(&copilot, "prices__quote", &args).unwrap();
+    let agree = laicai_wire::trail::entries_agree;
+    agree(&office.shelf.archive).unwrap();
+    let another = [r#"\"x\""#, r#"\"y\""#];
+    let why = agree(&retold(&office.shelf.archive, "sent", another)).unwrap_err();
+    assert!(why.contains("another call"), "{why}");
+
+    // One that a person did see, and declined.
+    office.call(&copilot, "prices__note", &args).unwrap();
+    let ben = office.reviewer("ben", ADLER);
+    let call = office.review(&ben, Review::Waiting)["calls"][0]["call"].clone();
+    let release = Review::Release {
+        call: call.as_u64().unwrap(),
+        send: true,
+        reviewed: true,
+    };
+    office.review(&ben, release);
+    office.call(&copilot, "prices__note", &args).unwrap();
+    agree(&office.shelf.archive).unwrap();
+    let declined = [r#""released","event""#, r#""declined","event""#];
+    let why = agree(&retold(&office.shelf.archive, "decision", declined)).unwrap_err();
+    assert!(why.contains("nobody let go"), "{why}");
+}
+
+/// The log with other words in the entries of one `kind`. What an event is
+/// filed under does not depend on them.
+fn retold(log: &[u8], kind: &str, [from, to]: [&str; 2]) -> Vec<u8> {
+    let (mut head, mut out) = (Log::new(Notary::from_seed(&[1; 32])), Vec::new());
+    for (_, frame) in archive::frames(log).flatten() {
+        if let Frame::Entry { key, payload } = frame {
+            let mut said = String::from_utf8(payload.to_vec()).unwrap();
+            if said.contains(&format!(r#""event":"{kind}""#)) {
+                assert!(said.contains(from), "{said}");
+                said = said.replace(from, to);
+            }
+            head.append(key, said.as_bytes());
+            archive::write_entry(&mut out, &key, said.as_bytes());
+        }
+    }
+    archive::write_head(&mut out, &head.sign(9));
+    out
 }

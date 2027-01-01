@@ -1,8 +1,5 @@
-//! Rows packed by column of bytes, as the journal kept its larger batches for
-//! a while. Nothing writes this any more; it is here to be read.
-//!
-//! The first byte of every row of a group lies together, then the second,
-//! and a column of bytes that is the same in all of them is there once.
+//! Rows packed by column of bytes, as the journal once kept its larger
+//! batches. Only read, never written.
 //!
 //! ```text
 //! which columns vary, a bit each | the others, once | each that varies, whole, then 0xA5

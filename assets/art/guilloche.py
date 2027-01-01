@@ -52,6 +52,45 @@ def band(width, height, lines, period, steps=900):
     return out
 
 
+def ribbon(width, height, lines, period, colours):
+    """A strip that can be laid end to end: it closes on itself when `period` is a multiple of six."""
+    assert period % 6 == 0
+    return "".join(
+        f'<path d="{d}" stroke="{colours[i % len(colours)]}" stroke-width="0.9" opacity="0.9"/>'
+        for i, d in enumerate(band(width, height, lines, period, steps=480))
+    )
+
+
+def along(x0, y0, x1, y1, height, lines, period, inset=0.0):
+    """The same ribbon between two points, for the border of the certificate."""
+    length = math.hypot(x1 - x0, y1 - y0)
+    c, n = (x1 - x0) / length, (y1 - y0) / length
+    steps, out = int(length / 2), []
+    for k in range(lines):
+        phase, pts = 2 * math.pi * k / lines, []
+        for i in range(steps + 1):
+            u = length * i / steps
+            v = height * 0.5 * math.sin(2 * math.pi * period * i / steps + phase) * math.cos(math.pi * period * i / steps / 3)
+            pts.append((x0 + u * c - v * n, y0 + u * n + v * c))
+        out.append("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts))
+    return out
+
+
+def certificate(width, height, edge=21):
+    """The plate behind the name: a woven border all the way round, and room inside it for the figures."""
+    body = []
+    for x0, y0, x1, y1 in (
+        (edge, edge, width - edge, edge), (edge, height - edge, width - edge, height - edge),
+        (edge, edge, edge, height - edge), (width - edge, edge, width - edge, height - edge),
+    ):
+        period = 6 * max(1, round(math.hypot(x1 - x0, y1 - y0) / 190))
+        for i, d in enumerate(along(x0, y0, x1, y1, 20, 5, period)):
+            body.append(f'<path d="{d}" stroke="{(COPPER, LIGHT)[i % 2]}" stroke-width="0.8" opacity="0.85"/>')
+    for inset in (edge - 14, edge + 14):
+        body.append(f'<path d="M{inset} {inset}H{width - inset}V{height - inset}H{inset}Z" stroke="{COPPER}" stroke-width="0.9"/>')
+    return "".join(body)
+
+
 def squared(cx, cy, half, steps=720):
     """A square with its corners eased, as a die would cut it."""
     pts = []
@@ -83,6 +122,13 @@ def coin(size):
     return "".join(lines)
 
 
+def cash():
+    """The same coin at the size of a letter, to count with."""
+    return (f'<circle cx="12" cy="12" r="10" fill="{LIGHT}" stroke="{UMBER}" stroke-width="1.2"/>'
+            f'<circle cx="12" cy="12" r="7.6" stroke="{COPPER}" stroke-width="0.8"/>'
+            f'<path d="M9 9H15V15H9Z" fill="#F6F3EC" stroke="{UMBER}" stroke-width="1.1"/>')
+
+
 def svg(width, height, body):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
             f'width="{width}" height="{height}" fill="none" stroke-linecap="round">{body}</svg>\n')
@@ -102,6 +148,12 @@ def main():
     (HERE / "rosette.svg").write_text(svg(1000, 1000, "".join(lines)))
 
     (HERE / "coin.svg").write_text(svg(400, 400, coin(400)))
+
+    (HERE / "certificate.svg").write_text(svg(1200, 700, certificate(1200, 700)))
+    (HERE / "certificate-tall.svg").write_text(svg(600, 1340, certificate(600, 1340)))
+    (HERE / "cash.svg").write_text(svg(24, 24, cash()))
+    (HERE / "ribbon.svg").write_text(svg(240, 32, ribbon(240, 32, 6, 6, (COPPER, UMBER))))
+    (HERE / "ribbon-stone.svg").write_text(svg(240, 32, ribbon(240, 32, 6, 6, ("#8D8A84", "#B9B4AA"))))
 
     rule = "".join(
         f'<path d="{d}" stroke="{(COPPER, LIGHT)[i % 2]}" stroke-width="0.8" opacity="0.8"/>'

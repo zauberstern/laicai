@@ -1,17 +1,10 @@
 //! Waiting for the next thing without going to sleep over it.
 //!
-//! A thread with nothing to do sleeps, and waking it costs more than most of
-//! what it is woken for: the kernel has to be entered on both sides, and a
-//! core that has gone idle takes its time to come back. An agent that sends
-//! its next request as soon as it has the last answer pays that again and
-//! again, for a pause of a few microseconds.
-//!
-//! So a thread that waits first watches for a moment, and sleeps only if
-//! nothing came (Bos, *Rust Atomics and Locks*, ch. 9). That is worth a core
-//! only while things do come close together, so it is done by whoever saw the
-//! last wait end soon, by a few threads at a time, and not at all where there
-//! are few cores. Between two looks the core is offered to anybody who has
-//! work. What is waited for, and what is done with it, stays the same.
+//! Waking a sleeping thread costs more than most of what it is woken for. So
+//! a thread watches for a moment first and sleeps only if nothing came (Bos,
+//! *Rust Atomics and Locks*, ch. 9). Only those whose last wait ended soon do
+//! that, a few at a time, and none where there are few cores. Between two
+//! looks the core is offered to anybody who has work.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};

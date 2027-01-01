@@ -19,6 +19,9 @@ laicai-wire.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+laicai-market.workspace = true
+laicai-proof.workspace = true
+ed25519-dalek.workspace = true
 proptest.workspace = true
 criterion.workspace = true
 

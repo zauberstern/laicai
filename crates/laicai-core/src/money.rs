@@ -1,16 +1,6 @@
-//! Exact money.
+//! Exact money: an `i128` count of a currency's minor units, 38 digits.
 //!
-//! An amount is an `i128` count of a currency's minor units (cents for EUR,
-//! yen for JPY). That gives us 38 decimal digits, enough to hold the world's
-//! wealth in Zimbabwean dollars with room to spare, and it means addition is
-//! associative, which floating point never is. Conversions between currencies
-//! are the only place rounding happens, and the caller names the rounding mode
-//! every time.
-//!
-//! Further reading: Carl Bacon, *Practical Portfolio Performance Measurement
-//! and Attribution*, on why reported figures must reconcile to the cent; and
-//! the ECB's euro foreign exchange reference rates, which are published as
-//! decimal strings precisely so nobody has to trust a float.
+//! Rounding happens only between currencies, and the caller names how.
 
 use core::fmt;
 
@@ -35,7 +25,7 @@ impl Currency {
     /// Japanese yen, which has no minor unit.
     pub const JPY: Currency = Currency::new(*b"JPY", 392, 0);
     /// Swedish krona.
-    pub const SEK: Currency = Currency::new(*b"SEK", 752, 2);
+    const SEK: Currency = Currency::new(*b"SEK", 752, 2);
 
     const ALL: [Currency; 6] = [
         Currency::EUR,
@@ -82,7 +72,7 @@ impl Currency {
     }
 
     /// Minor units per major unit: 100 for EUR, 1 for JPY.
-    pub const fn minor_per_major(&self) -> i128 {
+    const fn minor_per_major(self) -> i128 {
         pow10(self.exponent)
     }
 }
@@ -139,8 +129,6 @@ pub enum Rounding {
     Floor,
     /// Toward positive infinity.
     Ceiling,
-    /// Toward zero, discarding the remainder.
-    TowardZero,
 }
 
 /// Divides `n` by a positive `d`, rounding as asked.
@@ -165,11 +153,6 @@ fn settle_remainder(q: i128, r: i128, d: i128, mode: Rounding) -> i128 {
     match mode {
         Rounding::Floor => q,
         Rounding::Ceiling => q + 1,
-        Rounding::TowardZero => {
-            // Something was left over, so a negative floor is a negative
-            // number.
-            if q < 0 { q + 1 } else { q }
-        }
         Rounding::HalfEven => {
             // Compare r with d - r, not 2r with d: 2r can overflow.
             let rest = d - r;
@@ -191,6 +174,12 @@ const fn pow10(exp: u8) -> i128 {
     }
     v
 }
+
+/// The largest figure that is read, whatever its scale. Nothing on Earth is
+/// counted in more than 10²⁷ of anything, and a hundred billion figures of
+/// this size still add up. Without it, whoever may write a figure could write one
+/// that the sums behind it cannot hold.
+const LARGEST: i128 = 1 << 90;
 
 /// Parses a plain decimal (`-1234.5`, `0.07`) into an integer scaled by
 /// `10^scale`. No exponents, no grouping separators, no rounding.
@@ -222,7 +211,9 @@ fn parse_scaled(text: &str, scale: u8) -> Result<i128, MoneyError> {
             .ok_or(MoneyError::Overflow)?;
     }
     let pad = u8::try_from(usize::from(scale) - frac.len()).map_err(|_| MoneyError::Overflow)?;
-    value = value.checked_mul(pow10(pad)).ok_or(MoneyError::Overflow)?;
+    value = (value.checked_mul(pow10(pad)))
+        .filter(|value| *value <= LARGEST)
+        .ok_or(MoneyError::Overflow)?;
     Ok(if negative { -value } else { value })
 }
 
@@ -291,14 +282,6 @@ impl Money {
         self.minor < 0
     }
 
-    /// The same amount with the sign flipped.
-    pub fn checked_neg(self) -> Result<Money, MoneyError> {
-        Ok(Money {
-            minor: self.minor.checked_neg().ok_or(MoneyError::Overflow)?,
-            ..self
-        })
-    }
-
     /// Adds two amounts of the same currency.
     pub fn checked_add(self, other: Money) -> Result<Money, MoneyError> {
         self.same(other)?;
@@ -306,18 +289,6 @@ impl Money {
             minor: self
                 .minor
                 .checked_add(other.minor)
-                .ok_or(MoneyError::Overflow)?,
-            ..self
-        })
-    }
-
-    /// Subtracts an amount of the same currency.
-    pub fn checked_sub(self, other: Money) -> Result<Money, MoneyError> {
-        self.same(other)?;
-        Ok(Money {
-            minor: self
-                .minor
-                .checked_sub(other.minor)
                 .ok_or(MoneyError::Overflow)?,
             ..self
         })
@@ -331,12 +302,9 @@ impl Money {
         }
     }
 
-    /// Converts into another currency at `rate` units of `to` per unit of
-    /// this currency, rounding the final minor unit as asked.
-    ///
-    /// The arithmetic is done once, in full precision, and rounded once at the
-    /// end. Chained conversions should go through a cross rate, not through
-    /// repeated calls, or each hop adds its own rounding.
+    /// Converts at `rate` units of `to` for one unit of this currency,
+    /// rounding once at the end. A chain of conversions goes through a cross
+    /// rate, or each hop adds a rounding of its own.
     pub fn convert(self, rate: Rate, to: Currency, mode: Rounding) -> Result<Money, MoneyError> {
         let numerator = self
             .minor
@@ -401,14 +369,6 @@ impl Rate {
         Ok(Rate { scaled })
     }
 
-    /// A rate from its raw scaled integer.
-    pub fn from_scaled(scaled: i128) -> Result<Rate, MoneyError> {
-        if scaled <= 0 {
-            return Err(MoneyError::NonPositive);
-        }
-        Ok(Rate { scaled })
-    }
-
     /// The raw scaled integer.
     pub const fn scaled(&self) -> i128 {
         self.scaled
@@ -460,11 +420,9 @@ impl fmt::Display for Units {
     }
 }
 
-/// A fraction in parts per billion: `Ppb::ONE` is 100%.
-///
-/// Fund weights, tax rates and concentration limits all live here. Nine
-/// digits keep a three-level fund-of-funds product (`10^27`) comfortably
-/// inside `i128`, which is what lets look-through stay exact.
+/// A fraction in parts per billion: `Ppb::ONE` is 100%. The product of three
+/// levels of funds (`10^27`) still fits an `i128`, which keeps look-through
+/// exact.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Ppb(pub i64);
 
@@ -478,11 +436,6 @@ impl Ppb {
     /// number read off the wire cannot make it overflow.
     pub const fn percent(p: i64) -> Ppb {
         Ppb(p.saturating_mul(10_000_000))
-    }
-
-    /// Whole basis points, saturating like [`Ppb::percent`].
-    pub const fn bps(b: i64) -> Ppb {
-        Ppb(b.saturating_mul(100_000))
     }
 
     /// Parses a fraction such as `"0.15"`.
@@ -506,17 +459,12 @@ impl fmt::Display for Ppb {
     }
 }
 
-/// Splits `total` in proportion to `weights` so that the parts add up to
-/// `total` exactly, using the largest-remainder method.
+/// Splits `total` in proportion to `weights` into parts that add up to it
+/// exactly: each is rounded down, and the units left over go one each to the
+/// largest remainders, the earliest first among equals.
 ///
-/// Each part is first rounded down; the units left over go, one each, to the
-/// parts whose discarded remainders were largest (ties to the earliest part,
-/// so the result is deterministic). This is how a dividend is shared across
-/// sub-accounts, or a split's fractional shares become cash in lieu, without
-/// a cent appearing or vanishing.
-///
-/// Returns `None` if the weights are empty, any weight is negative, they
-/// sum to zero, or the total is too close to the edge of `i128` to split.
+/// `None` if the weights are empty, negative or sum to zero, or `total` is
+/// too near the edge of `i128`.
 pub fn allocate(total: i128, weights: &[i64]) -> Option<Vec<i128>> {
     if weights.is_empty() || weights.iter().any(|w| *w < 0) {
         return None;
@@ -569,7 +517,7 @@ mod tests {
         assert_eq!(allocate(i128::MIN, &[1]), Some(vec![i128::MIN]));
         // A percentage off the wire cannot overflow.
         assert_eq!(Ppb::percent(i64::MAX), Ppb(i64::MAX));
-        assert_eq!(Ppb::bps(i64::MIN), Ppb(i64::MIN));
+        assert_eq!(Ppb::percent(i64::MIN), Ppb(i64::MIN));
         assert_eq!(Ppb::percent(15), Ppb(150_000_000));
     }
 
@@ -591,6 +539,15 @@ mod tests {
             Err(MoneyError::Malformed)
         );
         assert_eq!(Money::parse("", Currency::EUR), Err(MoneyError::Malformed));
+        let most = Money::from_minor(LARGEST, Currency::JPY).to_string();
+        let most = most.trim_end_matches(" JPY");
+        assert_eq!(Money::parse(most, Currency::JPY).unwrap().minor(), LARGEST);
+        for more in [format!("{most}0"), (LARGEST + 1).to_string()] {
+            assert_eq!(
+                Money::parse(&more, Currency::JPY),
+                Err(MoneyError::Overflow)
+            );
+        }
     }
 
     #[test]
@@ -631,7 +588,6 @@ mod tests {
         for (n, d, want) in cases {
             assert_eq!(div_round(n, d, Rounding::HalfEven), want, "{n}/{d}");
         }
-        assert_eq!(div_round(-15, 10, Rounding::TowardZero), -1);
         assert_eq!(div_round(-15, 10, Rounding::Floor), -2);
         assert_eq!(div_round(-15, 10, Rounding::Ceiling), -1);
     }
@@ -648,9 +604,7 @@ mod tests {
         let eur = |minor| Money::from_minor(minor, Currency::EUR);
         assert!(eur(0).is_zero() && !eur(1).is_zero());
         assert!(eur(-1).is_negative() && !eur(0).is_negative() && !eur(1).is_negative());
-        assert_eq!(eur(5).checked_neg(), Ok(eur(-5)));
         assert_eq!(eur(5).checked_add(eur(7)), Ok(eur(12)));
-        assert_eq!(eur(5).checked_sub(eur(7)), Ok(eur(-2)));
         assert_eq!(eur(0).to_string(), "0.00 EUR", "zero has no sign");
         // One spelling per amount: a plus sign is not part of it.
         assert_eq!(
@@ -680,9 +634,8 @@ mod tests {
     fn the_small_types_keep_their_scales() {
         assert_eq!(Units::whole(3), Units(3_000_000));
         assert_eq!(Ppb::parse("0.15"), Ok(Ppb(150_000_000)));
-        assert_eq!(Rate::from_scaled(0), Err(MoneyError::NonPositive));
-        let rate = Rate::from_scaled(10_835_000_000).unwrap();
-        assert_eq!(rate, Rate::parse("1.0835").unwrap());
+        assert_eq!(Rate::parse("0"), Err(MoneyError::NonPositive));
+        let rate = Rate::parse("1.0835").unwrap();
         assert_eq!(
             (rate.scaled(), rate.to_string().as_str()),
             (10_835_000_000, "1.0835000000")

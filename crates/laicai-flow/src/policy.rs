@@ -1,12 +1,8 @@
 //! The Cedar policy, and the one function that asks it questions.
 //!
-//! Policies live in a `.cedar` file, not in Rust, so that the people who own
-//! the rules (compliance, not engineering) can read and change them, and so
-//! the rules can be analysed on their own: Cedar's semantics are formalised in
-//! Lean, see <https://www.amazon.science/publications/cedar-a-new-language-for-expressive-fast-safe-and-analyzable-authorization>.
-//! The default policy ships in `policies/default.cedar`, and a deployment may
-//! bring its own. Either is read together with `policies/floor.cedar`, whose
-//! `forbid`s no other file can lift.
+//! The rules are in `.cedar` files because their owners are in compliance,
+//! not engineering. A deployment may replace `policies/default.cedar`;
+//! nothing lifts what `policies/floor.cedar` forbids.
 
 use std::str::FromStr;
 
@@ -14,11 +10,15 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, EntityUid, PolicySet, Request, RestrictedExpression,
     Schema, ValidationMode, Validator,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
 use laicai_core::CellId;
 use serde_json::json;
+
+use crate::Influence;
+
+pub mod prove;
 
 /// Who is asking.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -58,6 +58,8 @@ pub enum Action {
     ReadPerformance,
     /// Test a trade against the guidelines. Nothing is placed.
     CheckTrade,
+    /// Try bookings on a copy of the accounts. Nothing is proposed.
+    WhatIf,
     /// Do arithmetic on served figures.
     Calculate,
     /// Have the gateway read a sealed document. The actor is shown what
@@ -73,7 +75,7 @@ pub enum Action {
 
 impl Action {
     /// Every action, reads first.
-    pub const ALL: [Action; 13] = [
+    pub const ALL: [Action; 14] = [
         Action::ReadNav,
         Action::ReadExposure,
         Action::ReadCustody,
@@ -82,6 +84,7 @@ impl Action {
         Action::ReadPerformance,
         Action::ReadDocument,
         Action::CheckTrade,
+        Action::WhatIf,
         Action::Calculate,
         Action::VerifyClaims,
         Action::ProposeBooking,
@@ -100,6 +103,7 @@ impl Action {
             Action::ReadPrivate => "read_private",
             Action::ReadPerformance => "read_performance",
             Action::CheckTrade => "check_trade",
+            Action::WhatIf => "what_if",
             Action::Calculate => "calculate",
             Action::ReadDocument => "read_document",
             Action::ProposeBooking => "propose_booking",
@@ -114,8 +118,8 @@ impl Action {
 pub struct Circumstances {
     /// For posting: who proposed the booking.
     pub proposer: Option<Actor>,
-    /// Whether any input to the action carries an untrusted label.
-    pub steered_by_untrusted: bool,
+    /// Whose untrusted text had a part in any input to the action.
+    pub shaped_by: BTreeSet<Influence>,
     /// Whether a human has looked at the untrusted inputs.
     pub reviewed: bool,
 }
@@ -193,8 +197,7 @@ impl Policy {
     /// Parses Cedar policy text and nothing besides.
     pub fn parse(text: &str) -> Result<Policy, PolicyError> {
         let set = PolicySet::from_str(text).map_err(|e| PolicyError(e.to_string()))?;
-        let (schema, _) = Schema::from_cedarschema_str(SCHEMA)
-            .map_err(|e| PolicyError(format!("schema: {e}")))?;
+        let schema = schema()?;
         let report = Validator::new(schema).validate(&set, ValidationMode::Strict);
         if !report.validation_passed() {
             let problems: Vec<String> = report
@@ -219,6 +222,16 @@ impl Policy {
         cell: CellId,
         why: &Circumstances,
     ) -> Verdict {
+        // Which text it was is for people. No rule can ask, and there are too
+        // many of them to remember an answer for each.
+        let seen = |by: &Influence| match by {
+            Influence::Text(_) => Influence::Unnamed,
+            other => other.clone(),
+        };
+        let why = &Circumstances {
+            shaped_by: why.shaped_by.iter().map(seen).collect(),
+            ..why.clone()
+        };
         let question = (actor.clone(), action, cell, why.clone());
         let mut asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(verdict) = asked.get(&question) {
@@ -262,6 +275,12 @@ impl Policy {
             because,
         }
     }
+}
+
+fn schema() -> Result<Schema, PolicyError> {
+    let read = Schema::from_cedarschema_str(SCHEMA);
+    let (schema, _) = read.map_err(|e| PolicyError(format!("schema: {e}")))?;
+    Ok(schema)
 }
 
 fn uid(kind: &str, id: &str) -> Option<EntityUid> {
@@ -311,7 +330,14 @@ fn build(
     if action == Action::PostBooking {
         context.push((
             "steered_by_untrusted".to_owned(),
-            RestrictedExpression::new_bool(why.steered_by_untrusted),
+            RestrictedExpression::new_bool(!why.shaped_by.is_empty()),
+        ));
+        let servers = why.shaped_by.iter().filter_map(Influence::server);
+        context.push((
+            "servers".to_owned(),
+            RestrictedExpression::new_set(
+                servers.map(|name| RestrictedExpression::new_string(name.to_owned())),
+            ),
         ));
         context.push((
             "reviewed".to_owned(),
@@ -337,4 +363,32 @@ fn build(
     )
     .ok()?;
     Some((request, entities))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every proposal cites another memo, and the memory of verdicts is small.
+    #[test]
+    fn a_verdict_is_remembered_whichever_text_it_was() {
+        let policy = Policy::shipped();
+        let ben = Actor::Human {
+            id: "ben".into(),
+            cells: vec![CellId(1)],
+        };
+        let by = |who: Influence| {
+            let why = Circumstances {
+                shaped_by: [who].into(),
+                ..Circumstances::default()
+            };
+            policy.decide(&ben, Action::PostBooking, CellId(1), &why)
+        };
+        for n in 0..5 {
+            assert!(!by(Influence::Text(format!("memo {n}"))).allowed);
+        }
+        assert_eq!(policy.asked.lock().unwrap().len(), 1);
+        by(Influence::Server("prices".into()));
+        assert_eq!(policy.asked.lock().unwrap().len(), 2);
+    }
 }

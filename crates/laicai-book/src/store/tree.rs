@@ -1,20 +1,13 @@
 //! Sorted pages with an index above them, written once from left to right.
 //!
-//! A tree is built from rows that arrive in key order. Rows fill pages; the
-//! first key, place and digest of every page fill the pages of the level
-//! above; and so on up to one page, whose digest is the [`Root`]. Each page
-//! is written as soon as it is full, so building a tree of any size holds
-//! one page a level in memory.
+//! Rows come in key order and fill pages; the first key, place and digest of
+//! each fill the level above, up to one page, whose digest is the [`Root`].
+//! Building one holds a page a level in memory. Pages are packed by field and
+//! never unpacked: a row is read out of them.
 //!
-//! A page of rows is packed by field, so how many it holds depends on how
-//! alike they are, and nobody above this module can tell. It is never
-//! unpacked: whoever wants a row has that row read out of it.
-//!
-//! A page carries no checksum of its own. Whoever points at a page knows its
-//! digest, so what is read is either exactly the page that was meant or an
-//! error: a flipped bit, a page written in another's place and an older file
-//! of the same name are all the same mistake. A root vouches for everything
-//! under it (Merkle, 1987; ZFS does this for a file system).
+//! Whoever points at a page knows its digest, so a flipped bit, a page in
+//! another's place and an old file of the same name are all noticed, and a
+//! root vouches for everything under it (Merkle, 1987).
 
 use std::sync::Arc;
 
@@ -242,10 +235,9 @@ const PER_FILTER: usize = (PAGE - HEADER) * 8 / 10;
 /// Bits looked at for a key.
 const PROBES: u64 = 7;
 
-/// Builds a filter: for each stretch of a tree's keys, one page of bits that
-/// says of most absent keys that they are absent (Bloom, 1970). The pages
-/// are indexed by first key like any others, so that a filter need not be in
-/// memory to be used.
+/// Builds a filter: for each stretch of keys, one page of bits that says of
+/// most absent keys that they are absent (Bloom, 1970). Its pages are indexed
+/// like any others and need not be in memory.
 #[derive(Debug)]
 pub(crate) struct FilterBuilder {
     index: Index,

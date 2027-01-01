@@ -1,18 +1,14 @@
 //! A run: one stretch of settled history, sorted, in one file.
 //!
-//! It holds one table: transfers by identifier with a filter over them,
-//! movements by account and age, or the accounts that changed with what they
-//! had become. A run is written either from a stretch the book has let go of
-//! or by merging older runs, a bounded number of rows at a time.
-//!
-//! A movement knows the place in history of the one before it for the same
-//! account, and a run of movements knows which places it holds. So whoever
-//! reads an account's past goes from run to run without asking those that
-//! have none of it.
+//! It holds transfers by identifier with a filter over them, movements by
+//! account and age, or the accounts that changed. A movement knows the place
+//! of the one before it, and a run which places it holds, so reading an
+//! account's past skips the runs that have none of it.
 
 use std::cmp::Reverse;
 use std::sync::Arc;
 
+use laicai_core::share::shared;
 use laicai_core::{AccountId, CellId, Digest, TransferId};
 
 use super::StoreError;
@@ -24,7 +20,6 @@ use crate::book::Posting;
 use crate::model::{Account, AccountFlags, Ledger, PendingState, Transfer, TransferFlags};
 use crate::packed::{Field, Layout, Per};
 use crate::stretch::{Segment, Settled, Spelled, narrow as row_number, wide};
-use crate::table::shared;
 
 /// Transfers by identifier.
 const TRANSFERS: Layout = Layout {
@@ -187,6 +182,8 @@ pub(crate) struct Merged {
     /// The least key any other run is at: until the run at hand gets there,
     /// nobody else need be asked.
     until: Option<Key>,
+    /// Rows gone past.
+    read: u64,
 }
 
 /// The numbers a row is sorted by, if need be with a zero after them.
@@ -233,6 +230,7 @@ impl Merged {
             keys: Vec::new(),
             at: None,
             until: None,
+            read: 0,
         };
         for (run, cursor) in &mut merged.runs {
             start(cursor, &Direct { disk, run: *run })?;
@@ -267,6 +265,7 @@ impl Merged {
     fn advance(&mut self, run: usize, disk: &dyn Disk) -> Result<(), StoreError> {
         let (id, cursor) = &mut self.runs[run];
         cursor.next(&Direct { disk, run: *id })?;
+        self.read += 1;
         self.keys[run] = cursor.row().map(|row| key(self.table, row));
         Ok(())
     }
@@ -424,10 +423,16 @@ impl Writer {
     }
 }
 
+/// Sorting a stretch takes as long as writing one in so many of its rows.
+const SORTING: usize = 4;
+
 /// A run being written.
 pub(crate) struct Job {
     source: Source,
     writer: Writer,
+    /// The rows there are to read, and those it has.
+    rows: u64,
+    read: u64,
 }
 
 enum Source {
@@ -455,6 +460,8 @@ impl Job {
     /// Writes out one table of a stretch.
     pub(crate) fn frozen(id: u64, stretch: Arc<Segment>, table: Table) -> Job {
         Job {
+            rows: Job::rows(&stretch, table),
+            read: 0,
             source: Source::Frozen(stretch, Order::Start(table)),
             writer: Writer::new(id),
         }
@@ -462,7 +469,10 @@ impl Job {
 
     /// Writes several runs of a table as one.
     pub(crate) fn merge(id: u64, inputs: Vec<Run>, table: Table) -> Job {
+        let rows = |run: &Run| run.transfers.rows + run.movements.rows + run.accounts.rows;
         Job {
+            rows: inputs.iter().map(rows).sum(),
+            read: 0,
             source: Source::Runs {
                 inputs,
                 table,
@@ -472,12 +482,34 @@ impl Job {
         }
     }
 
+    /// The rows it reads, or a few more, and what sorting them counts for.
+    fn rows(stretch: &Segment, table: Table) -> u64 {
+        let rows = match table {
+            Table::Transfers => stretch.len(),
+            Table::Movements => 2 * stretch.moved(),
+            Table::Accounts => stretch.accounts.len(),
+        };
+        (rows + rows / SORTING) as u64
+    }
+
+    /// The share of its rows that it has read, of `whole`.
+    pub(crate) fn read(&self, whole: u64) -> u64 {
+        let share = u128::from(self.read) * u128::from(whole) / u128::from(self.rows.max(1));
+        u64::try_from(share).unwrap_or(whole).min(whole)
+    }
+
     /// Writes up to `rows` rows. True once there are none left.
     pub(crate) fn step(&mut self, mut rows: u64, disk: &dyn Disk) -> Result<bool, StoreError> {
         while rows > 0 && !matches!(self.source, Source::Done) {
             match &mut self.source {
                 Source::Frozen(stretch, order) => {
-                    if write_frozen(stretch, order, &mut rows, &mut self.writer) {
+                    if let Order::Start(_) = order {
+                        self.read = self.rows / (SORTING as u64 + 1);
+                    }
+                    let before = rows;
+                    let done = write_frozen(stretch, order, &mut rows, &mut self.writer);
+                    self.read += before - rows;
+                    if done {
                         self.source = Source::Done;
                     }
                 }
@@ -498,6 +530,7 @@ impl Job {
                         self.writer.drain(disk, CHUNK)?;
                         rows -= 1;
                     }
+                    self.read = from.read;
                     if from.row().is_none() {
                         self.source = Source::Done;
                     }

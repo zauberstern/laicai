@@ -1,13 +1,10 @@
-//! `serve --servers`: a line to each of the other vendors' servers.
-//!
-//! One thread per server keeps it running and asks it every minute what
-//! it offers. Only that thread starts a server, and what a fresh one
-//! offers is checked against the pins before the first call reaches it. A
-//! server that fails is stopped, and is without tools until it is back.
+//! `serve --servers`: a line to each of the other vendors' servers. One
+//! thread per server keeps it running and asks every minute what it offers,
+//! which is checked against the pins before the first call. A server that
+//! fails is stopped, and has no tools until it is back.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -15,8 +12,11 @@ use laicai_wire::hub::{Call, Servers, Unanswered};
 use laicai_wire::proxy::{self, Upstream};
 use serde_json::{Value, json};
 
+use crate::args::read_text;
 use crate::child::Child;
-use crate::listen::Job;
+use crate::listen::{HOUSE, Job};
+use crate::queue::Queue;
+use crate::threads::sync::mpsc::{self, Receiver, Sender};
 
 /// How often a server is asked what it offers.
 const EVERY: Duration = Duration::from_secs(60);
@@ -30,7 +30,7 @@ const FIRST: Duration = Duration::from_secs(10);
 
 /// Reads the operator's file.
 pub(crate) fn read(path: &str) -> Result<(Servers, BTreeMap<String, Vec<String>>), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+    let text = read_text(path)?;
     Servers::parse(&text).map_err(|e| format!("{path}: {e}"))
 }
 
@@ -63,7 +63,7 @@ impl Lines {
     /// Starts them all and gives them a moment to say what they offer.
     pub(crate) fn open(
         commands: BTreeMap<String, Vec<String>>,
-        jobs: &SyncSender<Job>,
+        jobs: &Arc<Queue<Job>>,
     ) -> Result<Lines, String> {
         let (ready, came) = mpsc::channel();
         let mut lines = BTreeMap::new();
@@ -77,7 +77,7 @@ impl Lines {
                 running: Arc::new(()),
                 fell,
             });
-            let (kept, jobs, ready) = (Arc::clone(&line), jobs.clone(), ready.clone());
+            let (kept, jobs, ready) = (Arc::clone(&line), Arc::clone(jobs), ready.clone());
             std::thread::Builder::new()
                 .name(format!("keeper of {name}"))
                 .spawn(move || kept.keep(&jobs, &falls, &ready))
@@ -146,7 +146,7 @@ impl Line {
 
     /// Keeps the server running and its offer known, for as long as the
     /// process lives.
-    fn keep(&self, jobs: &SyncSender<Job>, falls: &Receiver<()>, ready: &Sender<()>) {
+    fn keep(&self, jobs: &Queue<Job>, falls: &Receiver<()>, ready: &Sender<()>) {
         let mut said = None;
         loop {
             let trouble = self.look(jobs).err();
@@ -168,7 +168,7 @@ impl Line {
 
     /// Starts the server if need be and tells the books what it offers.
     /// Nobody can call it meanwhile.
-    fn look(&self, jobs: &SyncSender<Job>) -> Result<(), String> {
+    fn look(&self, jobs: &Queue<Job>) -> Result<(), String> {
         let mut up = self.lock();
         let Up { child, asked, turn } = &mut *up;
         let offered = match child {
@@ -194,9 +194,8 @@ impl Line {
             offered: tools,
             reply,
         };
-        if jobs.send(job).is_ok() {
-            *turn = learned.recv().unwrap_or_default();
-        }
+        jobs.push(HOUSE, job);
+        *turn = learned.recv().unwrap_or_default();
         trouble
     }
 }

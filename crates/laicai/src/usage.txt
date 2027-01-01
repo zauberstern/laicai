@@ -1,0 +1,132 @@
+laicai: a deterministic gateway between AI agents and books of account
+
+usage:
+  laicai demo
+  laicai token --cell <id> [--tools nav,exposure,...,servers] [--ttl <seconds>] [--agent <name>]
+               [--demo-keys]
+  laicai token --cell <id> --reviewer <login> [--ttl <seconds>]
+  laicai issuer-key [--demo-keys]    the public half of the key that signs them
+  laicai revoke --revoked <file> (--token <capability or id> | --holder <name>)
+  laicai policy
+  laicai check-policy <file> [--prove]   who may do what. With --prove for every name there could be,
+               by the solver cvc5, which has to be installed
+  laicai serve --token <capability> [--office <file>] [--archive <path>] [--journal <path>]
+               [--policy <file>] [--revoked <file>] [--inbox <dir>] [--demo-keys]
+  laicai serve --listen <address:port> [--behind-proxy] [--sso <file>] [--servers <file>]
+               [and any of the above but the token] [--demo-keys]
+  laicai serve ... --history <dir>   keep settled history on disk, to start fast and hold less in memory
+  laicai serve ... --adopt-journal   take a restored journal as it is, and say so in the log
+  laicai serve ... --replicas <address:port[@group],...> [--group <name>] [--agree majority|group|all]
+               [--agree-within <seconds>]   answer only once enough machines hold the record
+  laicai sim [--seeds <n> | --seed <n>] [--ticks <n>]
+  laicai sim --tape <file>...        runs whose every choice is written down, as scripts/fuzz.sh writes them
+  laicai attacks
+  laicai load --target <address:port> --token <capability> [--connections <n>] [--seconds <n>] [--tool <name>]
+               [--per-second <n>]
+               how long answers take. With --per-second requests are due at that rate and measured from
+               when they were due, as they would be if nobody waited for anybody
+  laicai verify-log <archive> --notary <hex public key>
+  laicai read-log <archive> --notary <hex public key> [--agent <name>] [--cell <id>] [--tool <name>]
+                [--flow <entry>]
+  laicai history <archive> --notary <hex public key> --entry <n> [--since <seconds>]
+               every answer to the question that entry answers, with a proof that none is missing
+  laicai check-history <history> --notary <hex public key>
+  laicai witness <archive> --notary <hex public key> --state <path> [--demo-keys]
+  laicai check-journal <journal> [--archive <path> --notary <hex public key>]
+  laicai balance <journal> --account <id> [--history <dir>]
+  laicai report --journal <path> (--cell <id> | --every-client) [--office <file>]
+                [--on <yyyy-mm-dd>] [--known-at <yyyy-mm-dd | seconds>]
+  laicai reproduce <archive> --entry <n> --notary <hex public key> --journal <path>
+                [--office <file>] [--cell <id> --tool <name> [--arguments <json>]] [--demo-keys]
+  laicai check-office <file>
+  laicai owners --office <file>      who controls each entity, and who owns a quarter of it or more
+  laicai leans --office <file> [--cell <id>] [--journal <path>] [--archive <path> --notary <hex public key>]
+               how much of each client's securities goes through each fund, at any depth
+  laicai follow --to <directory> [--journal <path>] [--archive <path> --notary <hex public key>]
+                [--every <seconds>]
+  laicai replica --to <directory> [--listen <address>]   without an address: say what it holds
+  laicai sign <document> [--demo-keys]
+  laicai pack --claim <file> <signed document>...
+  laicai recheck <pack> --trust <file>
+  laicai proxy --pin -- <server command>
+  laicai proxy --pins <file> [--archive <path>] [--sensitive <file>] [--agent <name>]
+               [--demo-keys] -- <server command>
+  laicai market --venue <file>... --journal <path>... [--orders <file>] [--date <yyyy-mm-dd>] [--book]
+               [--writers <n>]
+               orders are read one JSON object to a line, from the file or from standard input.
+               For several instruments give --venue and --journal once for each, in the same
+               sequence, and `instrument` on every line
+  laicai gym build --rows <file> --out <day> [--cap <price>] [--tick <price>]
+               [--cancels newest | --cancels drawn [--seed <n>]]
+  laicai gym measure --orders <file> [--every <n>] [--within <ms>] [--seed <n>]
+  laicai gym serve --day <file>... [--games <n>] [--agents <n>] [--steps <n>]
+               [--step-ms <n> | --step-acts <n>] [--depth <n>] [--hold <size>] [--taker-fee <millionths>]
+               [--maker-fee <millionths>] [--fee-curved] [--impact <size> [--impact-fades <ms>]]
+               [--threads <n>] [--record <file>]
+  laicai gym check --record <file> --day <file>... [--threads <n>]
+  laicai net --circle <file> --journal <path> --archive <path> [--debts <file>] [--show]
+               [--propose --token <capability> [--cash <party>=<amount>,... | --oldest-first]]
+               [--close-out <party> --token <capability>]
+               [--settle] [--if-fails <id> [--cash <party>=<amount>,...]]
+               [--cash-helps [--cash <party>=<amount>,... | --lend <amount>]]
+               [--look <n> [--party <id>]] [--policy <file>]
+               [--approve <n> --date <yyyy-mm-dd> | --decline <n>, --token <reviewer's>] [--revoked <file>] [--demo-keys]
+               debts are read one JSON object to a line; a clearing once approved is booked to its end.
+               --close-out sets off only what one party and each other owe each other.
+               --settle says how few payments would do for all that is open, and --if-fails who
+               could not pay any more if one party did not. --cash-helps says whose cash would cancel the most,
+               and what the cash named would add, or whom to lend a sum
+  laicai pay --house <file> --journal <path> [--orders <file> [--from <line>]] [--show] [--figures [--on <yyyy-mm-dd>]]
+               [--statements <file>] [--demo-keys]
+               orders are read one JSON object to a line, from the file or from standard input; with
+               --show, --figures or --statements only from a file.
+               --statements writes, for every party, a signed proof that its balance is in the total
+  laicai pay --house <file> --plan <orders>   how a day of payments goes with less money and with more
+               where the house file has keys, every order has to be signed
+  laicai sign-orders --house <file> --by <party | house> --number <first> [--orders <file>] [--demo-keys]
+               orders in, signed ones out, one to a line; the numbers of a signer only rise
+  laicai order-key [--by <party | house>] [--demo-keys]
+               the public half of the key that signs them; `--by` is for the demo's keys
+  laicai verify-balance <statement> --notary <hex public key>
+  laicai shapes [--payments <file>] [--within <seconds>] [--spread-within <seconds>] [--longest-loop <n>]
+               [--steps <n>] [--figures | --timed <n>]
+               which loops, spreads and gatherings each payment completes among those before it
+  laicai shapes --pattern <file> [--payments <file>] [--steps <n>]
+               which figures of payments the office drew itself each one completes
+  laicai trace --from <account>,... [--to <account>] [--payments <file>] [--opening <file>]
+               the least and the most of what one account received that can have come from others,
+               with what proves it; without --to, everybody their money can have reached
+  laicai groups [--payments <file>] [--least <n>] [--apart <n>]
+               accounts that each deal with so many others of their group, and those without
+               which two sides of at least so many accounts have nothing between them
+  laicai pair --statement <file> --book <file> [--days <n>]
+               which line of a bank's statement is which of a book, one or several, and which
+               pairs could as well have been others
+  laicai fund <file>
+               which account pays which bill and what has to be moved first, for the least cost;
+               or which bills cannot all be paid, and by how much
+  laicai deleverage <positions> --cut <units> --price <price> [--against <price> [--even]]
+               [--check <plan>] [--currency <code>]
+               an account cannot pay and its position is taken out of those on the other side: who gives
+               up how much. The most leveraged do, down to one leverage; with --even everybody as evenly
+               as leaves the least unpaid if the price goes that far --against them. --check says what a
+               venue's own cuts come to
+  laicai odds --book <file> --says <file> [--fee <millionths>]
+               prices of bets that contradict what their venue says of them, such as that one of these
+               is won, with the orders that would gain whatever happens; nothing is sent anywhere
+  laicai lag --tape <file>... [--after <ms>,<ms>,...] [--move <basis points>]
+               [--round <seconds>] [--most <shares>] [--taker-fee <millionths>] [--reverts <millionths>] [--json]
+               whether orders matched so long after each move of one market would have caught
+               another before it answered, on recorded days; nothing is sent anywhere
+  laicai replay --tape <file>... [--purse <dollars>] [--fee <millionths>]
+               [--margin <millionths>] [--worst] [--journal <path>] [--json]
+               what a strategy's account would have come to on recorded days, kept in a book
+               that closes it when the margin is not there; nothing is sent anywhere
+
+capabilities are signed with LAICAI_ISSUER_SEED, wherever `token` is run;
+serve checks them with LAICAI_ISSUER_PUBLIC, which `issuer-key` prints, and
+signs its log with LAICAI_NOTARY_SEED and pseudonyms with
+LAICAI_PSEUDONYM_SEED, which `reproduce` needs too for transactions. A
+witness signs with LAICAI_WITNESS_SEED, `sign` with LAICAI_SIGNER_SEED and
+`sign-orders` with LAICAI_ORDER_SEED (64 hex digits each).
+`--demo-keys` uses fixed, public test keys instead; never in production.

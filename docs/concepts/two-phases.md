@@ -20,6 +20,12 @@ This is what lets an agent propose without posting. Everything an agent
 asks for becomes a pending reservation. The ledger is honest about it
 (the money is spoken for), and a person decides whether it becomes real.
 
+It also tells a trading account when it is over. `laicai replay` holds the
+margin of a strategy's positions as a reservation, and on the day the book has
+no room for it the account is closed. No rule about margin calls is needed,
+and none can be forgotten. One strategy that ranked first in a test of 26
+[ended this way](../benchmarks/strategies.md#what-laicai-decided).
+
 ## Chains
 
 A dividend is two movements (net cash to the account, withheld tax to the

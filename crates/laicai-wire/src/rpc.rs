@@ -1,16 +1,11 @@
-//! JSON-RPC over stdio, as MCP frames it: one message per line.
+//! JSON-RPC over stdio, as MCP frames it: one message per line, with a hard
+//! limit on its length.
 //!
-//! The gateway speaks the 2026-07-28 revision of the Model Context Protocol,
-//! which dropped the `initialize` handshake: every request carries its own
-//! protocol version in `_meta`, and clients probe with `server/discover`.
-//! Older clients that still open with `initialize` get the 2025-11-25
-//! behaviour they expect. Specification:
-//! <https://modelcontextprotocol.io/specification/2026-07-28>.
-//!
-//! Lines are read with a hard length limit. A client that sends a 2 GiB line
-//! gets an error after the first mebibyte, not an out-of-memory kill: in
-//! Nygard's terms, the frame bound is the bulkhead between a misbehaving
-//! client and everyone else's session.
+//! This speaks the 2026-07-28 revision of the protocol, in which every
+//! request carries its version in `_meta` and clients probe with
+//! `server/discover`:
+//! <https://modelcontextprotocol.io/specification/2026-07-28>. Clients that
+//! still open with `initialize` get the behaviour of 2025-11-25.
 
 use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
@@ -20,6 +15,7 @@ use laicai_flow::{Grant, KeySet, Tool, Trust};
 use serde_json::{Value, json};
 
 use crate::gateway::{Gateway, Taken};
+use crate::reply::{Reply, Shown};
 use crate::tools;
 
 /// The revision this server is written against.
@@ -47,7 +43,23 @@ pub(crate) fn error(id: &Value, code: i64, message: &str, data: Option<Value>) -
 pub(crate) fn ok(id: &Value, mut result: Value) -> Value {
     result["resultType"] = json!("complete");
     result["_meta"]["io.modelcontextprotocol/serverInfo"] = server_info();
-    json!({ "jsonrpc": "2.0", "id": id, "result": result })
+    object([
+        ("jsonrpc", "2.0".into()),
+        ("id", id.clone()),
+        ("result", result),
+    ])
+}
+
+/// An object with these members. `json!` copies a value put into it by
+/// writing it out and reading it back; this one moves it, which is a third
+/// of the work of an answer.
+pub(crate) fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
+    Value::Object(
+        members
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
 }
 
 /// The answer to a request in a protocol revision this server does not
@@ -135,18 +147,26 @@ pub(crate) fn serve_lines(
 impl Gateway {
     /// Answers one JSON-RPC message. Notifications get no answer.
     pub fn handle(&mut self, message: &Value) -> Option<Value> {
+        let reply = self.reply(message)?;
+        Some(reply.seal(&self.unstored()).into_value())
+    }
+
+    /// [`Self::handle`], with the receipt still owed.
+    pub fn reply(&mut self, message: &Value) -> Option<Reply> {
         let id = message.get("id")?.clone();
         let Some(method) = message.get("method").and_then(Value::as_str) else {
-            return Some(error(&id, -32600, "Invalid Request", None));
+            return Some(error(&id, -32600, "Invalid Request", None).into());
         };
-        let params = message.get("params").cloned().unwrap_or_else(|| json!({}));
-        if let Some(refused) = unsupported(&id, &params) {
-            return Some(refused);
+        let none = Value::Object(serde_json::Map::new());
+        let params = message.get("params").unwrap_or(&none);
+        if let Some(refused) = unsupported(&id, params) {
+            return Some(refused.into());
         }
         if let Some(hello) = greeting(&id, method, INSTRUCTIONS) {
-            return Some(hello);
+            return Some(hello.into());
         }
-        Some(match method {
+        let mut owed = None;
+        let value = match method {
             "tools/list" => {
                 let listing = tools::listing(self.tools());
                 ok(
@@ -164,23 +184,20 @@ impl Gateway {
                     .and_then(Value::as_str)
                     .unwrap_or_default();
                 let Some(tool) = Tool::from_name(name) else {
-                    return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None));
+                    return Some(error(&id, -32602, &format!("Unknown tool: {name}"), None).into());
                 };
-                let args = params
-                    .get("arguments")
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                match self.call(tool, &args) {
-                    Ok(result) => {
-                        let text =
-                            laicai_core::canon::to_string(&result["data"]).unwrap_or_default();
+                match self.tell(tool, params.get("arguments").unwrap_or(&none)) {
+                    Ok(told) => {
+                        owed = Some(told.place);
+                        let text = object([("type", "text".into()), ("text", told.text.into())]);
+                        let structured = object([("data", told.data)]);
                         ok(
                             &id,
-                            json!({
-                                "content": [{ "type": "text", "text": text }],
-                                "structuredContent": result,
-                                "isError": false,
-                            }),
+                            object([
+                                ("content", Value::Array(vec![text])),
+                                ("structuredContent", structured),
+                                ("isError", false.into()),
+                            ]),
                         )
                     }
                     Err(refusal) => ok(
@@ -193,15 +210,17 @@ impl Gateway {
                 }
             }
             _ => error(&id, -32601, "Method not found", None),
+        };
+        Some(Reply {
+            value,
+            owed: owed.map(|place| (place, Shown::Beside)),
         })
     }
 
-    /// Serves until the input ends.
-    ///
-    /// Before each request the host's clock is consulted, so a capability
-    /// expires mid-session. Before each reply the host stores what the
-    /// request added to the archive and the journal, so an agent never holds
-    /// an answer the record lacks, and cannot lose the record by hanging up.
+    /// Serves until the input ends. The host's clock is asked before each
+    /// request, so a capability expires mid-session. The host stores each
+    /// request's records before the reply, so an agent never holds an answer
+    /// the record lacks.
     ///
     /// # Errors
     ///
@@ -217,13 +236,14 @@ impl Gateway {
             self.take_in(host);
             let standing = host.standing(self.grant());
             self.judge(standing);
-            let reply = self.handle(message);
+            let reply = self.reply(message);
+            // Before anything is signed, so that one head covers it all.
             self.vouch();
-            host.persist(&self.take_archive(), &self.drain_commands())?;
+            let receipts = self.receipts(|gateway| host.store(gateway))?;
             if let Some(mark) = host.mark() {
                 self.settle(mark).map_err(io::Error::other)?;
             }
-            Ok(reply)
+            Ok(reply.map(|reply| reply.seal(&receipts).into_value()))
         })
     }
 }
@@ -266,11 +286,6 @@ pub trait Host {
     /// Wall time, in the unit capabilities expire in.
     fn now(&mut self) -> u64;
 
-    /// Whose company tokens to take. Asked whenever one is shown.
-    fn logins(&mut self) -> Logins {
-        Logins::None
-    }
-
     /// Makes one request's records durable: the archive frames it produced
     /// and the commands it applied to the book.
     ///
@@ -279,9 +294,20 @@ pub trait Host {
     /// Any failure to store them; the session ends without replying.
     fn persist(&mut self, archive: &[u8], commands: &[Command]) -> io::Result<()>;
 
-    /// The banks' files and files of prices that have come since this was last asked, each
-    /// with a name to speak of it by. Asked before every request; see
-    /// [`Gateway::take_in`].
+    /// Has [`Self::persist`] keep what `gateway` has written. A host that
+    /// stores several requests at once does nothing here and takes it all when
+    /// it is time for the flush, which then has one signed head at its end.
+    ///
+    /// # Errors
+    ///
+    /// Whatever [`Self::persist`] reports.
+    fn store(&mut self, gateway: &mut Gateway) -> io::Result<()> {
+        self.persist(&gateway.take_archive(), &gateway.drain_commands())
+    }
+
+    /// Files that have come and not been handed over yet, each with a name to
+    /// speak of it by. Asked before every request; see [`Gateway::take_in`].
+    /// A host that finds looking costly may hand one over later.
     fn arrived(&mut self) -> Vec<(String, String)> {
         Vec::new()
     }

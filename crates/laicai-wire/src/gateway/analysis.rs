@@ -4,18 +4,22 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use laicai_core::{CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, money::div_round};
+use laicai_core::money::div_round;
+use laicai_core::{CellId, InstrumentId, IssuerId, Money, Ppb, Rounding, day_number};
 use laicai_lens::chain::Link;
 use laicai_lens::mandate::{self, Breach};
 use laicai_lens::returns::{self, Day, Growth, Timing, Unmeasured};
 use laicai_lens::slice::{self, Hedge};
-use laicai_lens::view::{Scaled, compute_cell, to_minor};
+use laicai_lens::view::{MAX_HOLDING, Scaled, to_minor};
 use laicai_seal::claims::{self, Decimal, Fact, Kind};
 use serde_json::{Value, json};
 
 use super::daily::way_name;
-use super::{Gateway, Refusal, amount, arg_u64, date, parse_date, percent};
-use crate::world::Valuation;
+use super::say::{amount, arg_u64, date, parse_date, percent};
+use super::served::When;
+use super::worth::too_large;
+use super::{Gateway, Refusal};
+use crate::world::{Guideline, Valuation, World};
 
 /// One unit of the reporting currency's minor unit, in scaled exposure.
 const SCALED: i128 = Ppb::ONE.0 as i128;
@@ -23,7 +27,7 @@ const SCALED: i128 = Ppb::ONE.0 as i128;
 impl Gateway {
     /// Look-through exposure of `cell`, valued in this session's currency.
     fn exposure_of(&self, cell: CellId) -> Result<BTreeMap<IssuerId, Scaled>, Refusal> {
-        Ok(compute_cell(Some(&self.held_by(cell)?), &self.world.graph))
+        Ok(self.world.graph.look_through(&self.held_by(cell)?))
     }
 
     /// What `cell` holds, valued in this session's currency.
@@ -206,7 +210,8 @@ impl Gateway {
             returns::modified_dietz(open.value, close.value, &flows, open.day, close.day)
                 .map_err(|e| unmeasured(e, &known))?
         };
-        self.session.facts.insert(Fact::from(rate));
+        let known_as = [(first.date, last.date), (from, to)];
+        self.session.facts.over(known_as, Fact::from(rate));
         out["return_percent"] = json!(percent(rate));
         if args.get("values").and_then(Value::as_bool) == Some(true) {
             if known.len() > MOST_VALUES {
@@ -217,9 +222,8 @@ impl Gateway {
             }
             let mut rows = Vec::new();
             for v in &known {
-                self.session
-                    .facts
-                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                let figures = [Fact::from(v.value), Fact::from(v.flow)];
+                self.session.facts.dated(When::Day(v.date), figures);
                 rows.push(json!({
                     "date": date(v.date), "value": amount(v.value), "flow": amount(v.flow),
                 }));
@@ -287,9 +291,8 @@ impl Gateway {
                 }));
             }
             for v in same_days.iter().chain(reported) {
-                self.session
-                    .facts
-                    .extend([Fact::from(v.value), Fact::from(v.flow)]);
+                let figures = [Fact::from(v.value), Fact::from(v.flow)];
+                self.session.facts.dated(When::Day(v.date), figures);
             }
             out["restated"] = json!(rows);
             if linked && let Ok(was) = restated.reported.as_ref().map(Growth::rate) {
@@ -326,37 +329,26 @@ impl Gateway {
         let position = after.entry(instrument).or_default();
         *position = position
             .checked_add(change.minor())
-            .filter(|held| *held >= 0)
-            .ok_or_else(|| Refusal("that would sell more of it than the client holds".into()))?;
+            .filter(|held| *held <= MAX_HOLDING)
+            .ok_or_else(too_large)?;
+        if *position < 0 {
+            let why = "that would sell more of it than the client holds";
+            return Err(Refusal(why.into()));
+        }
 
         let rules: Vec<_> = guidelines.iter().map(|g| g.rule.clone()).collect();
         let graph = &self.world.graph;
         let verdict = mandate::pre_trade(
             &rules,
-            &compute_cell(Some(&before), graph),
-            &compute_cell(Some(&after), graph),
+            &graph.look_through(&before),
+            &graph.look_through(&after),
         );
         let mut rows = |breaches: &[Breach]| -> Vec<Value> {
-            breaches
-                .iter()
-                .map(|b| {
-                    self.session.facts.insert(Fact::from(b.measured));
-                    let mut row = json!({
-                        "guideline": guidelines[b.rule].name,
-                        "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
-                    });
-                    if let Some(issuer) = b.issuer {
-                        row["issuer"] = json!(
-                            self.world
-                                .issuers
-                                .get(&issuer)
-                                .cloned()
-                                .unwrap_or_else(|| issuer.to_string())
-                        );
-                    }
-                    row
-                })
-                .collect()
+            for b in breaches {
+                let figures = [Fact::from(b.measured), Fact::from(b.limit)];
+                self.session.facts.extend(figures);
+            }
+            breach_rows(&self.world, &guidelines, breaches)
         };
         let mut out = json!({
             "clear": verdict.clear(),
@@ -383,11 +375,14 @@ impl Gateway {
         // An operand is a figure this session served, written as it was
         // served. The arithmetic runs on the exact value behind it, not on
         // the rounded text.
-        let facts: Vec<Fact> = self.session.facts.iter().copied().collect();
+        let facts = self.session.facts.all();
         let mut operands = Vec::with_capacity(texts.len());
         for text in &texts {
             match claims::check(text, &facts).as_slice() {
-                [one] if one.backed_by.is_some() => operands.extend(one.backed_by),
+                // `EUR 18000 000` holds a figure and something more.
+                [one] if one.backed_by.is_some() && !more_digits(text, &one.span) => {
+                    operands.extend(one.backed_by);
+                }
                 _ => {
                     return Err(Refusal(format!(
                         "`{text}` is not a figure this session has served; read it first"
@@ -445,7 +440,7 @@ impl Gateway {
             Kind::Ratio => "ratio".to_owned(),
             Kind::Plain => "number".to_owned(),
         };
-        self.session.facts.insert(Fact { value, kind });
+        self.session.facts.derived(Fact { value, kind }, &operands);
         Ok(json!({ "op": op, "of": texts, "result": shown.to_string(), "unit": unit }))
     }
 }
@@ -517,19 +512,6 @@ fn day(v: &Valuation) -> Day {
     }
 }
 
-/// Days from 1 March of year 0 to the date `yyyymmdd`, in the proleptic
-/// Gregorian calendar. Only differences are used.
-pub(super) fn day_number(yyyymmdd: u32) -> u32 {
-    let (y, m, d) = (yyyymmdd / 10_000, yyyymmdd / 100 % 100, yyyymmdd % 100);
-    // Count years from March, so the leap day is the last day of the year.
-    let (y, m) = if m < 3 {
-        (y.saturating_sub(1), m + 9)
-    } else {
-        (y, m.saturating_sub(3))
-    };
-    y * 365 + y / 4 - y / 100 + y / 400 + (m * 153 + 2) / 5 + d
-}
-
 /// A reason kept with its day as a date, with the day as a number, as
 /// [`unmeasured`] reads it.
 fn numbered(why: Unmeasured) -> Unmeasured {
@@ -564,9 +546,35 @@ fn unmeasured(why: Unmeasured, known: &[Valuation]) -> Refusal {
     })
 }
 
+/// Whether `text` has digits outside `span`.
+fn more_digits(text: &str, span: &std::ops::Range<usize>) -> bool {
+    [&text[..span.start], &text[span.end..]]
+        .iter()
+        .any(|rest| rest.contains(|c: char| c.is_ascii_digit()))
+}
+
+/// `breaches` of `guidelines`, as an answer lists them.
+pub(super) fn breach_rows(
+    world: &World,
+    guidelines: &[Guideline],
+    breaches: &[Breach],
+) -> Vec<Value> {
+    let row = |b: &Breach| {
+        let mut row = json!({
+            "guideline": guidelines[b.rule].name,
+            "measured_percent": percent(b.measured), "limit_percent": percent(b.limit),
+        });
+        if let Some(issuer) = b.issuer {
+            let name = world.issuers.get(&issuer).cloned();
+            row["issuer"] = json!(name.unwrap_or_else(|| issuer.to_string()));
+        }
+        row
+    };
+    breaches.iter().map(row).collect()
+}
 #[cfg(test)]
 mod tests {
-    use super::super::parse_date;
+    use super::super::say::parse_date;
     use super::day_number;
 
     fn between(from: &str, to: &str) -> u32 {

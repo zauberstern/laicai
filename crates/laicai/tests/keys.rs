@@ -196,3 +196,52 @@ fn an_office_serves_by_its_own_rules() {
     std::fs::write(&rules, shipped).unwrap();
     assert!(run(&["check-policy", path], &[]).0);
 }
+
+const RITA: &str = r#"permit (principal is Laicai::Agent, action == Laicai::Action::"read_nav", resource)
+    when { principal == Laicai::Agent::"rita" };"#;
+
+#[test]
+fn nothing_is_called_proved_without_the_solver() {
+    let rules = scratch("unproved.cedar");
+    std::fs::write(&rules, RITA).unwrap();
+    let check = ["check-policy", rules.to_str().unwrap(), "--prove"];
+    let (ok, said, why) = run(&check, &[("CVC5", "/no/such/solver")]);
+    assert!(!ok && said.is_empty(), "{said}");
+    assert!(why.contains("cannot start cvc5"), "{why}");
+
+    // One that answers and then stops, or answers nonsense.
+    for broken in ["/bin/true", "/bin/cat"] {
+        let (ok, said, why) = run(&check, &[("CVC5", broken)]);
+        assert!(!ok && said.is_empty(), "{broken}: {said}");
+        assert!(why.contains("nothing is proved"), "{broken}: {why}");
+    }
+}
+
+#[test]
+#[ignore = "needs cvc5: scripts/prove.sh laicai-flow"]
+fn a_policy_is_proved_for_every_name() {
+    let rules = scratch("proved.cedar");
+    std::fs::write(&rules, RITA).unwrap();
+    let path = rules.to_str().unwrap();
+    // One agent is asked about, and it is not her.
+    let (_, sampled, _) = run(&["check-policy", path], &[]);
+    assert!(!sampled.contains("yes"), "{sampled}");
+    let (ok, said, why) = run(&["check-policy", path, "--prove"], &[]);
+    assert!(ok, "{why}");
+    assert_eq!(said.matches("  proved  ").count(), 6, "{said}");
+    assert!(
+        said.contains(r#"yes to an agent "rita", read_nav"#),
+        "{said}"
+    );
+
+    std::fs::write(
+        &rules,
+        "permit (principal, action, resource) when { 9223372036854775807 + 1 > 0 };",
+    )
+    .unwrap();
+    let (ok, said, _) = run(&["check-policy", path, "--prove"], &[]);
+    assert!(
+        !ok && said.contains("fails, and so the gateway refuses"),
+        "{said}"
+    );
+}

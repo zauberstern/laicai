@@ -1,26 +1,22 @@
-//! Coming back up from what is on the disk.
+//! Coming back up from the journal and the signed log.
 //!
-//! A deployment keeps two files: the journal the book is rebuilt from, and
-//! the signed log of what was said and decided. A flush writes the journal,
-//! syncs it, writes the log, syncs that, and only then lets answers go. The
-//! last thing in the log's part is the journal's position, signed like
-//! everything else there ([`Gateway::vouch`]).
-//!
-//! So the log is the commit record for both. What the journal holds beyond
-//! the last position in the log was never acknowledged: it is one flush, cut
-//! short, and it is dropped, because keeping it could leave a booking in
-//! the book whose approval is on no record. A journal that falls short of
-//! that position has lost something that *was* acknowledged, and nothing
-//! starts. Two files that are not of one history do not start either.
+//! A flush syncs the journal, then the log, and only then lets answers go.
+//! The last thing it puts in the log is the journal's position
+//! ([`Gateway::vouch`]), so the log is the commit record for both. What the
+//! journal holds beyond that is one flush that was cut short and never
+//! acknowledged. It is dropped: a booking could otherwise stand without its
+//! approval. If there is more than one flush, if the journal falls short of
+//! the position, or if the two files are not of one history, nothing starts.
 
 use std::sync::Arc;
 
 use laicai_book::store::disk::Disk;
 use laicai_book::store::{Sizes, StoreError};
 use laicai_book::{Command, Journal, JournalError, Mark, PagedBook, Position, Storage};
-use laicai_seal::archive::{self, AuditError};
+use laicai_seal::archive;
 
 use crate::Gateway;
+use crate::gateway::NotResumed;
 
 /// Where settled history is kept, if not in memory.
 #[derive(Clone)]
@@ -74,7 +70,7 @@ impl core::fmt::Display for Rebuilt {
 #[derive(Debug, PartialEq, Eq)]
 pub enum RestartError {
     /// The archive is not a log this notary can continue.
-    Log(AuditError),
+    Log(NotResumed),
     /// The journal does not open, or is not the one the log vouches for.
     Journal(String),
     /// What funds have filed does not fit the office file.
@@ -121,22 +117,16 @@ impl From<StoreError> for RestartError {
 }
 
 /// Brings a fresh `gateway` up to what an archive and a journal record, and
-/// holds the two to each other. `setup` is the office's opening commands,
-/// which the gateway's book already has: a new journal receives them, and an
-/// existing one whatever it lacks of them ([`Gateway::open_office`]). What
-/// was waiting for a person waits again.
+/// holds the two to each other. `setup` is the office's opening commands; the
+/// journal receives whatever it lacks of them. What this adds to the log is
+/// in [`Gateway::take_archive`], to be written before anything is served.
 ///
-/// `adopt` takes the journal as it is, whatever the log says about it, and
-/// puts that on the record. It is for an operator who has restored a file
-/// from a copy and knows it.
+/// `adopt` takes the journal as it is, whatever the log says, and records
+/// that: for an operator who has restored a copy and knows it.
 ///
-/// `history` is where settled history is kept. A restart then begins at its
-/// last checkpoint and reads the journal from there. A checkpoint the log
-/// does not name does not count, and nor does any beside a journal that is
-/// adopted: history is then built again from the journal.
-///
-/// What this adds to the log is in [`Gateway::take_archive`], to be written
-/// before anything is served.
+/// `history` is where settled history is kept. A restart begins at its last
+/// checkpoint, if the log names it and the journal is not adopted; otherwise
+/// history is built again from the journal.
 ///
 /// # Errors
 ///
@@ -151,7 +141,8 @@ pub fn restart<S: Storage>(
     adopt: bool,
 ) -> Result<Resumed<S>, RestartError> {
     let bytes = archive.unwrap_or_default();
-    let archive_len = archive::recover(bytes, &gateway.notary()).map_err(RestartError::Log)?;
+    let archive_len =
+        archive::recover(bytes, &gateway.notary()).map_err(|e| RestartError::Log(e.into()))?;
     let entries = gateway
         .resume_log(&bytes[..archive_len])
         .map_err(RestartError::Log)?;

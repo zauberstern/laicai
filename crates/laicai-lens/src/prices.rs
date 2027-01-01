@@ -1,17 +1,8 @@
 //! What each security cost at the close of each day a price was given.
 //!
-//! A portfolio's worth on a past day is its units that day at the prices
-//! of that day. Only one price per security is not enough for that: the
-//! office gives one for some days and none for others, and now and then
-//! it takes one back and gives another. So a price is kept with its day,
-//! and a day with none is valued at the last one before it, never at one
-//! that came after: what a security cost on Friday says nothing certain
-//! about Thursday, and a figure made with it could not have been known
-//! on Thursday.
-//!
-//! The table is a sorted map and nothing more. It does not know what a
-//! currency is; a security has one, and whoever fills this in sees to it
-//! that every price of a security is in it.
+//! A day without a price takes the last one before it, never one that came
+//! after: what was made with that could not have been known on the day.
+//! Whoever fills this in gives every price of a security in its one currency.
 
 use std::collections::BTreeMap;
 

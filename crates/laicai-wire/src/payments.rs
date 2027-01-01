@@ -1,18 +1,19 @@
-//! A file of payments between any accounts, as a bank that keeps them all
-//! has it.
+//! A file of payments between any accounts, as a bank that keeps them all has
+//! it.
 //!
 //! ```text
 //! time,from,to,currency,amount
 //! 1662000000,DE89370400440532013000,GB82WEST12345698765432,EUR,12500
 //! ```
 //!
-//! The time is a whole number of seconds from any beginning, and never less
-//! than on the line before; the amount is a whole number of the currency's
-//! smallest unit. Accounts and currencies are names, compared as they are
-//! written. A line that cannot be read stops the reading, and the reason
-//! names it: an answer about a later payment would be wrong without it.
+//! The time is in seconds from any beginning and never goes back; the amount
+//! is in the currency's smallest unit. Accounts and currencies are names,
+//! compared as written. A line that cannot be read stops the reading: an
+//! answer about a later payment would be wrong without it.
 
 use std::collections::HashMap;
+
+pub use laicai_lens::{groups, pattern, trace};
 
 pub use laicai_lens::shapes::{LONGEST, Late, Payment, Rules, Seen, Shape, Shapes, Traffic};
 
@@ -25,12 +26,24 @@ pub struct Names {
     accounts: HashMap<String, u32>,
     listed: Vec<String>,
     currencies: HashMap<String, u32>,
+    listed_currencies: Vec<String>,
 }
 
 impl Names {
     /// The account with this number.
     pub fn account(&self, number: u32) -> Option<&str> {
         self.listed.get(number as usize).map(String::as_str)
+    }
+
+    /// The number of the account with this name, if it was met.
+    pub fn find(&self, account: &str) -> Option<u32> {
+        self.accounts.get(account).copied()
+    }
+
+    /// The currency with this number.
+    pub fn currency_name(&self, number: u32) -> Option<&str> {
+        let name = self.listed_currencies.get(number as usize);
+        name.map(String::as_str)
     }
 
     /// Reads a line after the first.
@@ -71,16 +84,27 @@ impl Names {
         })
     }
 
-    fn currency(&mut self, currency: &str) -> Result<u32, String> {
+    /// The number of a currency, new or not.
+    ///
+    /// # Errors
+    ///
+    /// There are more than can be numbered.
+    pub fn currency(&mut self, currency: &str) -> Result<u32, String> {
         if let Some(known) = self.currencies.get(currency) {
             return Ok(*known);
         }
         let new = u32::try_from(self.currencies.len()).map_err(|_| "more currencies than fit")?;
         self.currencies.insert(currency.to_owned(), new);
+        self.listed_currencies.push(currency.to_owned());
         Ok(new)
     }
 
-    fn number(&mut self, account: &str) -> Result<u32, String> {
+    /// The number of an account, new or not.
+    ///
+    /// # Errors
+    ///
+    /// There are more than can be numbered.
+    pub fn number(&mut self, account: &str) -> Result<u32, String> {
         if let Some(known) = self.accounts.get(account) {
             return Ok(*known);
         }

@@ -1,25 +1,16 @@
 //! What the books said before, said again.
 //!
-//! Two questions come up after the fact, and each has its own clock to
-//! turn back.
+//! *What did we report for the end of March, back in April?* Every movement
+//! carries the day it happened and the moment the book learned of it, so
+//! [`statement`] reads cash and units at one point on both clocks.
 //!
-//! *What did we report for the end of March, back in April?* The book is
-//! bitemporal: every movement carries the day it happened and the moment
-//! the book learned of it. [`statement`] reads a client's cash and units
-//! at one point on both clocks, so a figure that was restated since is
-//! still there as it was.
+//! *Is this archived answer really what the books gave?* [`reproduce`]
+//! rebuilds the book from the journal as it stood at that moment, puts the
+//! same question to a fresh gateway, and compares.
 //!
-//! *Is this archived answer really what the books gave?* The archive
-//! proves an answer was given. [`reproduce`] proves the rest: it rebuilds
-//! the book from the journal as it stood at that moment, puts the same
-//! question to a fresh gateway, and compares the two answers.
-//!
-//! Prices, rates and names are not in the journal. They come from the
-//! office, which the caller supplies as it was; an answer worked out from
-//! other prices does not reproduce, and that is the finding. Prices that
-//! came as files while the server ran are in the log, each file's with
-//! the file, and [`files_before`] gives the office those that had come
-//! by the time an answer was given.
+//! Prices, rates and names are not in the journal. The caller supplies the
+//! office as it was, and [`files_before`] gives it what had come as files by
+//! then.
 
 use laicai_book::store::StoreError;
 use laicai_book::{Command, Ledger, PagedBook, code};
@@ -50,12 +41,8 @@ pub struct Line {
 }
 
 /// The cash and units of `cell` at the end of the day `on` (`yyyymmdd`),
-/// counting only what `book` had learned when its clock read `known_at`.
-///
-/// The clock reads the stamp the next movement will get, and an answer's
-/// `as_of` is such a reading. So what was known then is what was stamped
-/// before it, and nothing booked later can join in. That holds once the
-/// clock has read `known_at`; a moment still ahead of it can change. Lines
+/// counting only what was stamped before the book's clock read `known_at`.
+/// Once the clock has got there nothing booked later can change that. Lines
 /// that are nothing on both counts are left out.
 ///
 /// # Errors
@@ -99,6 +86,9 @@ pub struct Question {
     pub tool: Tool,
     /// The arguments it was called with.
     pub arguments: Value,
+    /// What the answer is filed under besides the question, so that nobody
+    /// can guess at it. Logs of older versions have none.
+    pub salt: Option<String>,
 }
 
 impl Question {
@@ -110,15 +100,17 @@ impl Question {
             cell: CellId(u32::try_from(event["cell"].as_u64()?).ok()?),
             tool: Tool::from_name(event["tool"].as_str()?)?,
             arguments: serde_json::from_str(event["question"].as_str()?).ok()?,
+            salt: event["under"].as_str().map(str::to_owned),
         })
     }
 
     /// Whether this is the question an archived entry with `key` answers.
-    /// The key is a hash of client, tool and arguments, so the archive can
-    /// confirm a question whoever spells it out.
+    /// The key is a hash of client, tool, arguments and salt, so the archive
+    /// can confirm a question whoever spells it out.
     pub fn is(&self, key: &Digest) -> bool {
+        let salt = self.salt.as_deref();
         canon::to_string(&self.arguments)
-            .is_ok_and(|arguments| question_key(self.cell, self.tool, &arguments) == *key)
+            .is_ok_and(|arguments| question_key(self.cell, self.tool, &arguments, salt) == *key)
     }
 }
 
@@ -133,10 +125,9 @@ pub struct Archived<'a> {
     pub before: Option<&'a [u8]>,
     /// When its own head says it was signed, by the machine's clock.
     pub signed_at: u64,
-    /// The latest time any head had been signed at by then. The book had
-    /// reached it, and may have been further: a machine's clock can be set
-    /// back between two runs of a server, and not every request that moves
-    /// the book signs a head.
+    /// The latest time any head had been signed at by then. The book may have
+    /// been further: a machine's clock can be set back, and not every request
+    /// that moves the book signs a head.
     pub at: u64,
 }
 
@@ -171,9 +162,8 @@ pub fn archived(archive: &[u8], index: u64) -> Option<Archived<'_>> {
     None
 }
 
-/// Gives `office` what files brought it before entry `index` of `archive`
-/// was written, prices and what funds hold, in the order they came. The
-/// archive has passed its audit.
+/// Gives `office` what files brought it before entry `index` of the audited
+/// `archive`, prices and what funds hold, in the order they came.
 ///
 /// # Errors
 ///
@@ -230,7 +220,8 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
         | Tool::PrivateAssets
         | Tool::Overview
         | Tool::Breakdown
-        | Tool::CheckTrade => Some(&[]),
+        | Tool::CheckTrade
+        | Tool::WhatIf => Some(&[]),
         // Whether the view was updated or rebuilt to answer, and how
         // much of what was kept had to be done again.
         Tool::Exposure | Tool::Performance => Some(&["refresh"]),
@@ -245,18 +236,15 @@ fn beside_the_books(tool: Tool) -> Option<&'static [&'static str]> {
     }
 }
 
-/// Puts `question` to the books as they stood when an answer was given
-/// at `issued_at` (see [`Archived::at`]), and compares the result with `answer`.
-///
+/// Puts `question` to the books as they stood when an answer was given at
+/// `issued_at` (see [`Archived::at`]), and compares the result with `answer`.
 /// `office` supplies everything but the book; `commands` is the whole
-/// journal. A server lets its book catch up with the clock before every
-/// answer, so the answer was given after the journal reached `issued_at`
-/// and before anything a later request brought. Several requests can share
-/// a second; each state the book passed through in it is tried.
+/// journal.
 ///
-/// The book can have been ahead of `issued_at`. An answer with an `as_of`
-/// says where the book was, and is looked for there. For one without, the
-/// later states are tried too, and a match among them is marked `late`.
+/// Several requests can share a second, so each state the book passed through
+/// in it is tried. The book can also have been ahead of `issued_at`: an
+/// answer's `as_of` says where, and for one without it the later states are
+/// tried too, and a match is marked `late`.
 ///
 /// # Errors
 ///
@@ -341,10 +329,10 @@ fn before_short_answers(tool: Tool, answer: &Value) -> bool {
     }
 }
 
-/// What `tool` says now, put the way it was said before the short
-/// answers: every position, a page at a time until all are in, and
-/// without the count or `nav`'s `holdings`. The order then was the office
-/// file's, which an answer does not carry, so both sides are sorted.
+/// What `tool` says now, put the way it was before the short answers: every
+/// position, and without the count or `nav`'s `holdings`. The order then was
+/// the office file's, which an answer does not carry, so both sides are
+/// sorted.
 fn as_before(gateway: &mut Gateway, tool: Tool) -> Result<Value, crate::gateway::Refusal> {
     let mut page = |skip: usize| {
         gateway
@@ -408,10 +396,8 @@ fn in_one_order(answer: &mut Value) {
     }
 }
 
-/// A `performance` answered before the days were kept does not say how
-/// they were brought forward. What is asked again to hold against it
-/// does, and that part is left out: it was about the run and not about
-/// the books then as well.
+/// Leaves out how a `performance` was brought forward if the older answer
+/// does not say so: that was about the run and not about the books.
 fn as_it_was_said(tool: Tool, given: &Value, again: &mut Value) {
     if tool == Tool::Performance
         && given.get("refresh").is_none()

@@ -1,15 +1,8 @@
-//! Just enough HTTP/1.1 to carry MCP.
-//!
-//! MCP's streamable HTTP transport is a POST of one JSON-RPC message and
-//! a JSON reply. That needs a request line, a handful of headers and a
-//! body with a declared length, and this module reads exactly that and
-//! refuses everything else: chunked bodies, a second `Content-Length`,
-//! header blocks or bodies past their limits. What a parser accepts in
-//! two ways, two parsers will sooner or later accept differently, and
-//! that difference is where request smuggling lives.
-//!
-//! No sockets here. Bytes in, a verdict out, so the parser can be tested
-//! and fuzzed like any other function.
+//! Just enough HTTP/1.1 to carry MCP: a request line, a handful of headers
+//! and a body with a declared length. Everything else is refused, such as
+//! chunked bodies or a second `Content-Length`: what two parsers read
+//! differently is where request smuggling lives. Bytes in, a verdict out, and
+//! no sockets, so it can be fuzzed.
 
 use std::io::Write as _;
 
@@ -32,6 +25,8 @@ pub struct Request<'a> {
     pub from_a_browser: bool,
     /// The body.
     pub body: &'a [u8],
+    /// How long the body is, or is going to be.
+    pub length: usize,
     /// Whether the client asked for the connection to end after this.
     pub close: bool,
 }
@@ -41,6 +36,10 @@ pub struct Request<'a> {
 pub enum Parsed<'a> {
     /// Not a whole request yet; read more.
     Partial,
+    /// All of a request but its body, of which some is still to come. The
+    /// `body` here is empty. Whether the rest is worth waiting for can be
+    /// told from what there is.
+    Headed(Request<'a>),
     /// Not a request this server takes. Answer with the status and close.
     Bad(u16),
     /// A whole request, and how many bytes it used.
@@ -112,18 +111,20 @@ pub fn parse(bytes: &[u8]) -> Parsed<'_> {
     if length > MAX_BODY {
         return Parsed::Bad(413);
     }
-    let body_from = head_len + 4;
-    let Some(body) = bytes.get(body_from..body_from + length) else {
-        return Parsed::Partial;
-    };
-    let request = Request {
+    let mut request = Request {
         method,
         path,
         bearer,
         from_a_browser,
-        body,
+        body: &[],
+        length,
         close,
     };
+    let body_from = head_len + 4;
+    let Some(body) = bytes.get(body_from..body_from + length) else {
+        return Parsed::Headed(request);
+    };
+    request.body = body;
     Parsed::Whole(request, body_from + length)
 }
 
@@ -152,6 +153,7 @@ pub fn respond_with(
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Content Too Large",
+        429 => "Too Many Requests",
         431 => "Request Header Fields Too Large",
         501 => "Not Implemented",
         503 => "Service Unavailable",
@@ -164,6 +166,9 @@ pub fn respond_with(
     );
     if let Some(challenge) = challenge {
         let _ = write!(out, "www-authenticate: {challenge}\r\n");
+    }
+    if status == 429 {
+        out.extend_from_slice(b"retry-after: 1\r\n");
     }
     if close {
         out.extend_from_slice(b"connection: close\r\n");

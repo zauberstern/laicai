@@ -5,7 +5,7 @@ use laicai_book::{Command, Transfer, code};
 use laicai_core::{Currency, Rounding, TransferId};
 use laicai_flow::{Actor, Grant, Policy, Tool};
 use laicai_gate::chart;
-use laicai_seal::archive;
+use laicai_seal::archive::{self, Frame};
 use laicai_seal::{Log, Notary};
 use laicai_sim::fixture::{self, ADLER, BRANDT};
 use laicai_wire::past::{Again, Question, archived, reproduce, statement};
@@ -53,6 +53,7 @@ impl Office {
             id: "ben".into(),
             cells: vec![ADLER],
         };
+        self.gateway.show(ADLER, "ben");
         self.gateway.decide(id, &ben, true, true).unwrap();
         self.journal.extend(self.gateway.drain_commands());
     }
@@ -62,6 +63,7 @@ impl Office {
             cell: ADLER,
             tool,
             arguments: arguments.clone(),
+            salt: None,
         };
         reproduce(
             fixture::office().0,
@@ -91,6 +93,13 @@ fn questions() -> Vec<(Tool, Value)> {
         (
             Tool::CheckTrade,
             json!({ "isin": "DE000RHW0017", "amount": "5000.00" }),
+        ),
+        (
+            Tool::WhatIf,
+            json!({ "events": [{ "reading": {
+                "kind": "purchase", "isin": "DE000RHW0017", "currency": "EUR",
+                "units": "10", "amount": "500.00", "effective": "2026-06-02",
+            } }] }),
         ),
         (Tool::Exposure, json!({ "top": 5 })),
         (Tool::Transactions, json!({ "limit": 10 })),
@@ -147,16 +156,20 @@ fn a_changed_answer_or_another_price_does_not_reproduce() {
     assert!(matches!(again, Again::Different { .. }), "{again:?}");
 
     let (mut world, _) = fixture::office();
-    for instrument in world.instruments.values_mut() {
-        instrument.price = instrument
+    let raised = world.instruments.iter().map(|(id, i)| {
+        let tenth_more = i
             .price
-            .scale(laicai_core::Ppb::percent(110), Rounding::HalfEven)
-            .unwrap();
+            .scale(laicai_core::Ppb::percent(110), Rounding::HalfEven);
+        (*id, tenth_more.unwrap())
+    });
+    for (id, price) in raised.collect::<Vec<_>>() {
+        assert!(world.instruments.reprice(id, price));
     }
     let question = Question {
         cell: ADLER,
         tool: Tool::Nav,
         arguments: json!({}),
+        salt: None,
     };
     let again = reproduce(world, &office.journal, &question, 10_000, &nav, &KEYS).unwrap();
     assert!(matches!(again, Again::Different { .. }), "{again:?}");
@@ -190,15 +203,29 @@ fn a_question_is_recognised_by_the_key_its_answer_is_filed_under() {
     let result = office.gateway.call(Tool::Exposure, &json!({ "top": 5 }));
     let key = result.unwrap()["receipt"]["key"].clone();
     let key = laicai_core::Digest::from_hex(key.as_str().unwrap()).unwrap();
+    let entries = archive::frames(office.gateway.archive()).filter_map(|f| match f.unwrap().1 {
+        Frame::Entry { payload, .. } => Question::logged(payload),
+        Frame::Head { .. } => None,
+    });
+    let logged = entries.last().unwrap();
+    assert!(logged.is(&key));
     let asked = |cell, tool, arguments| Question {
         cell,
         tool,
         arguments,
+        salt: logged.salt.clone(),
     };
     assert!(asked(ADLER, Tool::Exposure, json!({ "top": 5 })).is(&key));
     assert!(!asked(ADLER, Tool::Exposure, json!({ "top": 6 })).is(&key));
     assert!(!asked(ADLER, Tool::Nav, json!({ "top": 5 })).is(&key));
     assert!(!asked(BRANDT, Tool::Exposure, json!({ "top": 5 })).is(&key));
+    // Another client's agent has hashes made with this key on its receipts,
+    // and may guess all of the question.
+    let guess = Question {
+        salt: None,
+        ..logged.clone()
+    };
+    assert!(!guess.is(&key));
 }
 
 #[test]

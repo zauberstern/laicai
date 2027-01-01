@@ -1,24 +1,14 @@
 //! Witnesses: someone other than the notary who remembers.
 //!
-//! A signed head proves the notary said something. It does not prove the
-//! notary said the same thing to everyone. A notary that is compromised, or
-//! leaned on, can keep two histories and show each auditor the one that
-//! suits: the *split view*. No amount of checking one history finds it.
+//! A notary could keep two histories and show each auditor the one that
+//! suits. A witness countersigns a head only if the new log extends the one
+//! it saw last. A notary that tries leaves it with two signed heads that
+//! contradict each other, and that is [`Evidence`] for anyone with the public
+//! key. After Certificate Transparency's witnesses:
+//! <https://github.com/C2SP/C2SP/blob/main/tlog-witness.md>.
 //!
-//! The defence is old and simple. A witness keeps the last head it saw and
-//! countersigns a new one only after checking that the new log extends the
-//! old one, entry for entry. A client that asks for a head carrying a
-//! witness's cosignature knows the notary could not have shown the witness
-//! one history and the client another. If the notary tries, the witness is
-//! left holding two signed heads that contradict each other, and that pair
-//! is [`Evidence`] anyone can check with nothing but the notary's public
-//! key. This is the gossip-and-witness design of Certificate Transparency
-//! (<https://www.rfc-editor.org/rfc/rfc9162#section-8.1.3>) and of the
-//! transparency-log witness network (<https://github.com/C2SP/C2SP/blob/main/tlog-witness.md>).
-//!
-//! What a cosignature covers: that the entries only ever grew. The
-//! freshness root rides along in the head; it is a function of the entries,
-//! so an auditor who replays the archive checks it there.
+//! A cosignature says that the entries only grew. The freshness root follows
+//! from the entries, and an auditor checks it.
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use laicai_core::{Digest, Domain};
@@ -37,9 +27,8 @@ pub struct Evidence {
 
 impl Evidence {
     /// Checks the evidence from scratch: both heads carry the notary's
-    /// signature, and no honest log could have produced both. `proof` is the
-    /// consistency proof the notary offered between them, if any; evidence
-    /// stands when that proof fails, or when none can exist at all.
+    /// signature, and the consistency `proof` offered between them fails, or
+    /// none can exist.
     #[must_use]
     pub fn holds(&self, notary: &VerifyingKey, proof: &[Digest]) -> bool {
         let (a, b) = (&self.earlier.head, &self.later.head);
@@ -152,9 +141,8 @@ impl Witness {
         self.seen
     }
 
-    /// Checks that `head` extends the remembered one, using the notary's
-    /// consistency `proof`, and countersigns it. The remembered head moves
-    /// forward only on success.
+    /// Countersigns `head` if `proof` shows that it extends the remembered
+    /// one, which it then replaces.
     ///
     /// # Errors
     ///

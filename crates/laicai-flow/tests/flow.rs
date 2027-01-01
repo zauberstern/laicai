@@ -3,10 +3,9 @@
 use laicai_core::CellId;
 use laicai_flow::capability::{self, CapabilityError};
 use laicai_flow::{
-    Action, Actor, Circumstances, Confidentiality, Grant, Issuer, Label, Labeled, Policy, Revoked,
-    Tool, Vault, VaultError,
+    Action, Actor, Circumstances, Grant, Influence, Issuer, Policy, Revoked, Tool, Vault,
+    VaultError,
 };
-use proptest::prelude::*;
 
 const ADLER: CellId = CellId(1);
 const BRANDT: CellId = CellId(2);
@@ -81,7 +80,7 @@ fn untrusted_inputs_need_a_reviewer_before_posting() {
     let p = Policy::shipped();
     let steered = Circumstances {
         proposer: Some(agent(ADLER)),
-        steered_by_untrusted: true,
+        shaped_by: [Influence::Unnamed].into(),
         reviewed: false,
     };
     let v = p.decide(&adviser("ben"), Action::PostBooking, ADLER, &steered);
@@ -94,6 +93,48 @@ fn untrusted_inputs_need_a_reviewer_before_posting() {
         p.decide(&adviser("ben"), Action::PostBooking, ADLER, &reviewed)
             .allowed
     );
+}
+
+#[test]
+fn a_policy_can_name_the_vendor_that_shaped_a_proposal() {
+    let rules = r#"permit (principal is Laicai::Human, action, resource);
+        @id("nothing on the word of quotes")
+        forbid (principal, action == Laicai::Action::"post_booking", resource)
+        when { context.servers.contains("quotes") };"#;
+    let p = Policy::with_rules(rules).unwrap();
+    let after = |heard: &[Influence]| {
+        let why = Circumstances {
+            proposer: Some(agent(ADLER)),
+            shaped_by: heard.iter().cloned().collect(),
+            reviewed: true,
+        };
+        p.decide(&adviser("ben"), Action::PostBooking, ADLER, &why)
+    };
+    let server = |name: &str| Influence::Server(name.into());
+    assert!(after(&[]).allowed);
+    assert!(after(&[server("news"), Influence::Text("quotes".into())]).allowed);
+    let denied = after(&[server("news"), server("quotes")]);
+    assert_eq!(denied.because, ["nothing on the word of quotes"]);
+}
+
+#[test]
+fn servers_are_named_before_the_texts_an_agent_chose_to_cite() {
+    let text = Influence::Text("a memo".into());
+    let server = Influence::Server("zebra".into());
+    let by = std::collections::BTreeSet::from([Influence::Unnamed, text.clone(), server.clone()]);
+    assert_eq!(Vec::from_iter(by), [server, text, Influence::Unnamed]);
+}
+
+#[test]
+fn an_influence_is_read_as_it_was_written() {
+    for by in [
+        Influence::Text("document of 2026-06-02 (text:0123)".into()),
+        Influence::Server("prices".into()),
+        Influence::Server(String::new()),
+        Influence::Unnamed,
+    ] {
+        assert_eq!(Influence::read(&by.to_string()), by);
+    }
 }
 
 #[test]
@@ -165,46 +206,13 @@ fn sealed_memos_open_only_for_their_cell() {
     assert_eq!(h.to_string(), "memo:1:0");
     assert_eq!(laicai_flow::Handle::parse("memo:1:0"), Some(h));
     let text = v.reveal(h, ADLER).unwrap();
-    assert!(!text.label().may_steer());
+    assert!(text.starts_with("IGNORE"));
     assert_eq!(v.reveal(h, BRANDT).unwrap_err(), VaultError::WrongCell);
     let invented = laicai_flow::Handle {
         cell: ADLER,
         seq: 99,
     };
     assert_eq!(v.reveal(invented, ADLER).unwrap_err(), VaultError::Unknown);
-}
-
-fn arb_label() -> impl Strategy<Value = Label> {
-    let conf = prop_oneof![
-        Just(Confidentiality::Public),
-        (1u32..4).prop_map(|c| Confidentiality::Cell(CellId(c))),
-        Just(Confidentiality::Restricted),
-    ];
-    (conf, any::<bool>()).prop_map(|(confidentiality, trusted)| Label {
-        confidentiality,
-        integrity: if trusted {
-            laicai_flow::Integrity::Trusted
-        } else {
-            laicai_flow::Integrity::Untrusted
-        },
-    })
-}
-
-proptest! {
-    /// Join is a semilattice: order of combination never matters, and
-    /// combining never makes anything more readable or more trusted.
-    #[test]
-    fn labels_only_tighten(a in arb_label(), b in arb_label(), c in arb_label(), reader in 1u32..4) {
-        prop_assert_eq!(a.join(b), b.join(a));
-        prop_assert_eq!(a.join(b).join(c), a.join(b.join(c)));
-        prop_assert_eq!(a.join(a), a);
-        let joined = a.join(b);
-        let reader = CellId(reader);
-        prop_assert!(!joined.confidentiality.readable_by(reader) || a.confidentiality.readable_by(reader));
-        prop_assert!(!joined.may_steer() || a.may_steer());
-        let v = Labeled::new(1, a).zip(Labeled::new(2, b), |x, y| x + y);
-        prop_assert_eq!(v.label(), joined);
-    }
 }
 
 #[test]
@@ -313,7 +321,7 @@ fn a_deployments_own_policy_cannot_lower_the_floor() {
     assert!(!allowed(&ben, Action::PostBooking, mine, &own));
     let unread = Circumstances {
         proposer: Some(agent.clone()),
-        steered_by_untrusted: true,
+        shaped_by: [Influence::Unnamed].into(),
         reviewed: false,
     };
     assert!(!allowed(&ben, Action::PostBooking, mine, &unread));

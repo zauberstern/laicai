@@ -1,31 +1,20 @@
-//! What a private holding has returned, with the doubt written down.
+//! What a private holding has returned: the internal rate of return, the one
+//! yearly rate at which the money paid in grows into the money got out.
 //!
-//! A buyout fund has no price. It has money called, money sent back, and
-//! a manager's opinion of what is left. The figure everyone quotes for
-//! such a thing is the internal rate of return: the one yearly rate at
-//! which the money paid in would have grown into the money got out.
-//!
-//! No formula gives that rate. Every implementation searches for it, and
-//! a spreadsheet's search stops when it is tired, with a figure and no
-//! word on how good it is. This one searches in integers and returns two
-//! rates the true one provably lies between. When the cash flows admit
-//! more than one rate, which they can, it says so and names none.
-//!
-//! The arithmetic is fixed point with sixty-four binary places. Every
-//! product is rounded down for a lower bound and up for an upper one, so
-//! rounding widens the answer and never moves it.
+//! No formula gives it, so it is searched for, in integers, and the answer is
+//! two rates the true one lies between: every product is rounded down for the
+//! lower and up for the upper, with 64 binary places. Where the flows admit
+//! more than one rate, none is named.
 
 use laicai_core::{Ppb, Rounding, money::div_round};
 
 /// One, in fixed point.
 const ONE: u128 = 1 << 64;
 
-/// The search is over a daily factor no greater than one: the factor a
-/// day's loss shrinks money by, down to a yearly loss of about 99 %, or
-/// the factor a day's wait discounts money by, down to a yearly gain of
-/// about 1,000 %. Outside them a rate is a curiosity. Keeping the factor
-/// at or below one keeps every power of it at or below one, so twenty
-/// years of days cannot overflow.
+/// The search is over a daily factor no greater than one, what a day's loss
+/// shrinks money by or a day's wait discounts it by, so no power of it
+/// overflows. It ends at a yearly loss of about 99 % and a gain of about
+/// 1,000 %.
 const DEEPEST_LOSS: u128 = 18_215_465_342_071_839_544;
 const DEEPEST_DISCOUNT: u128 = 18_325_953_989_167_433_525;
 
@@ -109,11 +98,10 @@ fn pow(g: u128, mut n: u32, up: bool) -> Option<u128> {
     Some(result)
 }
 
-/// `sum of amount · x^days` over `terms`, as a lower and an upper bound.
-/// With `x` a day's shrinkage and `days` counted to the last flow, this
-/// is what the flows grew to; with `x` a day's discount and `days`
-/// counted from the first, what they were worth at the start. Either
-/// way its sign is the question: at the rate sought it is nothing.
+/// `sum of amount · x^days` over `terms`, from below and above: what the
+/// flows grew to, with `x` a day's shrinkage and `days` counted to the last;
+/// or what they were worth, with `x` a discount and `days` from the first. At
+/// the rate sought it is nothing.
 fn weighed(terms: &[(u32, i128)], x: u128) -> Option<(i128, i128)> {
     let (mut low, mut high) = (0_i128, 0_i128);
     for &(days, amount) in terms {
@@ -149,13 +137,9 @@ fn sign_changes(values: impl Iterator<Item = i128>) -> usize {
 
 /// The internal rate of return of `flows`, which must be in day order.
 ///
-/// A rate is named only when it is the only one. If the flows change
-/// direction once (paid in, then paid out) there is exactly one, by
-/// Descartes' rule of signs. If they change more often, as when a fund
-/// calls again after distributing, there is still exactly one rate above
-/// zero whenever the running total crosses zero once and ends positive
-/// (Norstrøm, 1972), and that one is returned. Anything else is
-/// [`NoRate::Ambiguous`].
+/// Named only when it is the only one: if the flows change direction once
+/// (Descartes), or if their running total crosses zero once and ends
+/// positive, when one rate is above zero (Norstrøm, 1972).
 ///
 /// # Errors
 ///

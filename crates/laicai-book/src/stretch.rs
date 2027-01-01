@@ -1,22 +1,17 @@
 //! A stretch of history in memory, one cache line a transfer.
 //!
-//! A [`Transfer`] is 144 bytes and the [`Posting`] it makes 80 more, and
-//! nearly all of that is said elsewhere already: an account's identifier and
-//! its ledger are on the account, a movement repeats its transfer, and what
-//! settles a reservation has the reservation's accounts. A busy market
-//! writes three transfers for every trade and reads next to none of them
-//! again, so what a trade costs is mostly how many cache lines it dirties.
-//!
-//! So a transfer is kept as a [`Row`] of 64 bytes that names its accounts by
-//! the numbers of their rows. One that has more to say, such as a
-//! reservation that lapses, has a second line for it. Whoever asks is given the whole thing, put together
-//! again ([`Segment::settled_at`], [`Segment::movement`]).
+//! What a trade costs is mostly how many cache lines it dirties. A
+//! [`Transfer`] and the [`Posting`] it makes are 224 bytes, nearly all of
+//! them said elsewhere. So a [`Row`] of 64 names its accounts by their
+//! places, with a second line for what few transfers have. Whoever asks is
+//! given the whole again ([`Segment::settled_at`], [`Segment::movement`]).
 
 use laicai_core::{AccountId, TransferId};
 
 use crate::book::Posting;
 use crate::model::{Account, Ledger, PendingState, Transfer, TransferFlags};
 use crate::table::{Hash, Index, Rows};
+use crate::turns::{Known, Turns};
 
 /// A transfer nothing can change any more, and how it ended if it was a
 /// reservation.
@@ -78,12 +73,10 @@ impl Kind {
 #[repr(align(64))]
 pub(crate) struct Row {
     id: TransferId,
-    /// For a movement, for its debit account and its credit account, where
-    /// the movement before it is (one more than the place; zero for none).
-    /// With the head each account keeps, this reads one account's past
-    /// without reading everyone's. For any other transfer, the caller's
-    /// reference, lower half first. If there is a second
-    /// line, its place among those.
+    /// For a movement, one more than the place of the one before it for its
+    /// debit account and its credit account; zero for none. Otherwise the
+    /// caller's reference, lower half first. If there is a second line, its
+    /// place.
     more: [u64; 2],
     amount: u64,
     timestamp: u64,
@@ -139,12 +132,10 @@ pub(crate) struct Taken {
 pub(crate) struct Segment {
     rows: Rows<Row>,
     rests: Rows<Rest>,
+    /// The rows of the ids that came in turn, once there are [`FEW`]
+    /// transfers, and of all others.
+    turns: Turns,
     index: Index,
-    /// No id entered in a lane is greater than this says. Ids handed out in
-    /// turn are above it while new, and need not be looked for. A stretch
-    /// has no lanes until it has [`FEW`] transfers: they are 16 KB, and an
-    /// index as small as that is no slower.
-    tops: Vec<u128>,
     /// How many of the transfers were reservations left open by the stretch
     /// before.
     pub(crate) held: usize,
@@ -162,16 +153,8 @@ pub(crate) struct Segment {
     pub(crate) ended: bool,
 }
 
-/// Lanes that identifiers are sorted into by their upper half. A prime, so
-/// that halves that differ only far up do not share one.
-const LANES: u128 = 1021;
-
 /// Transfers a stretch has before it has lanes.
 const FEW: usize = 1 << 10;
-
-fn lane(id: TransferId) -> usize {
-    usize::try_from((id.0 >> 64) % LANES).expect("it is below the count")
-}
 
 /// A row's number as it is written in other rows.
 pub(crate) fn narrow(row: usize) -> u32 {
@@ -186,7 +169,7 @@ impl Segment {
     /// What follows this one, with nothing in it yet.
     pub(crate) fn next(&self) -> Segment {
         Segment {
-            index: self.index.another(self.rows.len()),
+            index: self.index.another(self.index.len()),
             base: self.recorded(),
             spelled: self.spelled.as_ref().map(|_| Rows::default()),
             ..Segment::default()
@@ -225,10 +208,16 @@ impl Segment {
 
     /// The row of the transfer with this id, whose hash is this.
     pub(crate) fn find(&self, hash: Hash, id: TransferId) -> Option<usize> {
-        if self.tops.get(lane(id)).is_some_and(|top| id.0 > *top) {
-            return None;
+        match self.turns.find(id) {
+            Known::Row(at) => Some(at),
+            Known::New => None,
+            Known::Elsewhere => self.index.find(hash, |at| self.rows[at].id == id),
         }
-        self.index.find(hash, |at| self.rows[at].id == id)
+    }
+
+    /// As [`Turns::highest_under`].
+    pub(crate) fn highest_under(&self, upper: u64) -> Option<u64> {
+        self.turns.highest_under(upper)
     }
 
     /// Enters a transfer that is not in it. `parties` are the rows of its
@@ -244,13 +233,9 @@ impl Segment {
     ) {
         let id = transfer.id;
         let at = self.rows.len();
-        if at == FEW && self.tops.is_empty() {
-            self.tops = vec![0; usize::try_from(LANES).expect("it is small")];
-            for row in 0..at {
-                self.top(self.rows[row].id);
-            }
+        if at == FEW && !self.turns.begun() {
+            self.turns.begin((0..at).map(|row| self.rows[row].id));
         }
-        self.top(id);
         if kind.moves() {
             self.history.push(narrow(at));
         }
@@ -294,7 +279,9 @@ impl Segment {
             row.more = [self.rests.push(rest) as u64, 0];
         }
         self.rows.push(row);
-        self.index.insert(hash, at);
+        if !self.turns.enter(id, narrow(at)) {
+            self.index.insert(hash, at);
+        }
     }
 
     /// Takes over a reservation that is still open.
@@ -302,13 +289,6 @@ impl Segment {
         self.held += 1;
         let open = Kind::Hold(PendingState::Open);
         self.enter(self.hash(t.id), t, open, parties, [0; 2]);
-    }
-
-    /// Notes that this id has been entered, if that is noted.
-    fn top(&mut self, id: TransferId) {
-        if let Some(top) = self.tops.get_mut(lane(id)) {
-            *top = (*top).max(id.0);
-        }
     }
 
     /// Takes the last one out again.
@@ -332,7 +312,9 @@ impl Segment {
             spelled.pop();
         }
         self.rows.pop();
-        self.index.remove(self.hash(row.id), at);
+        if !self.turns.take_back(row.id, narrow(at)) {
+            self.index.remove(self.hash(row.id), at);
+        }
         taken
     }
 

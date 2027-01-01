@@ -89,7 +89,7 @@ test("what is not a receipt is said to be unreadable", async () => {
 test("the sample on the site is a real receipt", async () => {
   const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const sample = page.match(/<textarea id="receipt"[^>]*>([^<]+)<\/textarea>/)[1];
-  const key = page.match(/id="notary"[^>]*value="([0-9a-f]{64})"/)[1];
+  const key = page.match(/<textarea id="notary"[^>]*>([0-9a-f]{64})</)[1];
   assert.equal((await verify(sample.replaceAll("&amp;", "&"), key)).ok, true);
   assert.equal((await verify(sample.replace("408952.96", "408952.97"), key)).ok, false);
 });

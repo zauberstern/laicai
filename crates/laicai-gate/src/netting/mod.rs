@@ -1,23 +1,29 @@
-//! Netting debts around loops.
+//! Netting debts around loops. If Anna owes Ben ten, Ben Clara and Clara
+//! Anna, nobody needs ten to be rid of all three debts.
 //!
-//! Anna owes Ben, Ben owes Clara and Clara owes Anna. If each owes ten,
-//! nobody needs ten to be rid of all three debts. In a larger circle nobody
-//! can see the loops, but there is a most that can be cancelled this way,
-//! and [`clear`] finds it. [`verify`] checks an answer without trusting
-//! whoever found it. [`split`] makes several small clearings of a large
-//! one. [`circle`]
-//! keeps the debts in a book and books a clearing there once a person has
-//! approved it.
+//! [`clear`] finds the most that can be cancelled so, and [`verify`] checks
+//! an answer without trusting who found it. [`oldest_first`] chooses among
+//! clearings as large, [`split`] makes several of a long one, [`settle`] pays
+//! the rest with the fewest payments, [`reach`] says where cash from outside
+//! does the most, and [`fails`] who falls when somebody does not pay. [`circle`] keeps the debts in a book.
 
 mod certificate;
 pub mod circle;
+mod fails;
 mod flow;
 mod loops;
+mod oldest;
 mod parts;
+mod reach;
+mod settle;
 
 pub use certificate::{Certificate, Clearing, Fault, Total, verify};
+pub use fails::{Failed, fails, just_enough};
 pub use loops::clear;
+pub use oldest::{OLDEST, oldest_first, verify_oldest};
 pub use parts::{Part, Unsplit, split};
+pub use reach::{lend, reach};
+pub use settle::{EXACT, Payment, Settled, settle};
 
 /// What one party owes another. Parties are numbered from nought.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

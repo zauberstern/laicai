@@ -1,14 +1,7 @@
-//! Attacks, each one actually attempted.
-//!
-//! The threat model says what laicai defends against. This module tries it.
-//! Every entry mounts one attack on a fresh gateway over the fictional
-//! office and reports either the defence that stopped it or what got
-//! through. `laicai attacks` prints the board; the test suite fails if any
-//! line of it reads "got through".
-//!
-//! The classes are [MCPSecBench](https://arxiv.org/abs/2508.13220)'s where
-//! the attack is one of theirs, and named plainly where it is particular
-//! to a ledger.
+//! Every attack in the threat model, each one mounted on a fresh gateway over
+//! the fictional office. `laicai attacks` prints the board, and the test
+//! suite fails if any got through. Classes are
+//! [MCPSecBench](https://arxiv.org/abs/2508.13220)'s where it has one.
 
 use crate::fixture::{self, ADLER, BRANDT, INJECTION, NOTICE};
 use crate::vendor::Vendor;

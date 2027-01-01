@@ -47,7 +47,7 @@ impl Heard {
 impl Books for Heard {
     type Error = core::convert::Infallible;
 
-    fn book(&self) -> &Book {
+    fn book(&mut self) -> &Book {
         &self.book
     }
 

@@ -14,6 +14,7 @@ laicai-book.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+shuttle.workspace = true
 
 [lints]
 workspace = true

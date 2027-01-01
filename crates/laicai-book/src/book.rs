@@ -1,12 +1,6 @@
-//! The state machine.
-//!
-//! A [`Book`] is a pure function of the commands it has been given: same
-//! commands, same order, same book, on any machine. There is no wall clock,
-//! no randomness and no iteration over hash-ordered collections anywhere in
-//! here. That single property is what lets the simulator replay a failure
-//! from a seed, lets the journal rebuild the book after a crash, and would
-//! let a replicated deployment keep many copies in lockstep (state machine
-//! replication; see Liskov and Cowling, *Viewstamped Replication Revisited*).
+//! The state machine. A [`Book`] is a function of the commands it was given
+//! and nothing else: no clock, no chance, no hash order. So a journal
+//! rebuilds it and the simulator replays a failure from a seed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -17,7 +11,14 @@ use crate::model::{
     Account, AccountError, Ledger, PendingState, Transfer, TransferError, TransferFlags, signed,
 };
 use crate::stretch::{Kind, Names, Segment, Settled, due, narrow, wide};
-use crate::table::{Hash, Index, Rows, shared};
+use crate::table::Hash;
+
+mod accounts;
+mod moving;
+
+pub(crate) use accounts::Held;
+use accounts::{Accounts, FEW};
+use moving::{Sum, check_constraints, move_value, release, settle};
 
 /// A settled movement, kept in order for reads "as of" a point in time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,34 +105,8 @@ pub enum Violation {
     HistoryDrift(AccountId),
 }
 
-/// How many transfers a batch may have and still keep its accounts' places
-/// on the stack. A trade in a market is this many or fewer.
-const FEW: usize = 8;
-
-/// Places where an account's row may be noted, to be found without hashing.
-const NEAR: u128 = 1 << 13;
-
-/// With more accounts than this, looking there first mostly finds another,
-/// and nothing is noted any more.
-const MANY: usize = 1 << 14;
-
-/// With fewer than this, the index is as small, and a book in which little
-/// happens is spared a table of 32 KB.
-const SOME: usize = 1 << 8;
-
-/// The place for `id`. Ids of one kind numbered in turn have places of
-/// their own. Any that share one are found through the index.
-fn near(id: AccountId) -> usize {
-    let mixed = (id.0 << 2) ^ (id.0 >> 96);
-    usize::try_from(mixed % NEAR).expect("it is less than NEAR")
-}
-
-/// The book.
-///
-/// By itself it keeps everything it was ever told in memory. Under a
-/// [`PagedBook`](crate::PagedBook) it hands what is settled over to the disk
-/// from time to time, and what it says about transfers and movements is then
-/// about the rest: ask the `PagedBook`.
+/// The book, all of it in memory. Under a [`PagedBook`](crate::PagedBook) it
+/// hands what is settled to the disk, and then speaks only for the rest.
 #[derive(Clone, Debug, Default)]
 pub struct Book {
     accounts: Accounts,
@@ -143,174 +118,6 @@ pub struct Book {
     found: BTreeMap<TransferId, Settled>,
     expiries: BTreeSet<(u64, TransferId)>,
     clock: u64,
-}
-
-/// Every account. A row is never removed, so its number is good for as long
-/// as the book is.
-#[derive(Clone, Debug, Default)]
-struct Accounts {
-    rows: Rows<Held>,
-    index: Index,
-    /// One more than the row of an account, at [`near`] its id; zero for
-    /// none. Looked at before the index. Empty in a book of up to [`SOME`]
-    /// accounts, and in one of more than [`MANY`].
-    near: Vec<u32>,
-    /// How many of the first rows are in id order already, which is all of
-    /// them after a restart and where numbers are given out in turn.
-    sorted: usize,
-    /// The order of the others. Only opening an account changes it.
-    ordered: BTreeMap<AccountId, usize>,
-    /// The accounts that changed in this stretch, if anybody will want to
-    /// know.
-    touched: Option<Vec<usize>>,
-    /// Which stretch this is.
-    stretch: u32,
-}
-
-/// On two cache lines, side by side, and never on three.
-#[derive(Clone, Debug)]
-#[repr(align(128))]
-pub(crate) struct Held {
-    account: Account,
-    /// The last stretch in which it changed.
-    touched: u32,
-}
-
-impl From<Account> for Held {
-    fn from(account: Account) -> Held {
-        Held {
-            account,
-            touched: 0,
-        }
-    }
-}
-
-impl Accounts {
-    /// All of these, which are given in id order, put in place by as many
-    /// as `hands` threads.
-    fn ordered(parts: &[Vec<Held>], hands: usize) -> Accounts {
-        let empty = Index::default();
-        let entries = shared(parts.iter().collect(), hands, |part| {
-            empty.entries(part.iter().map(|held| held.account.id.0))
-        });
-        let mut sorted = 0;
-        let entries: Vec<_> = parts
-            .iter()
-            .zip(entries)
-            .map(|(part, entries)| {
-                let base = sorted;
-                sorted += part.len();
-                (base, entries)
-            })
-            .collect();
-        let mut accounts = Accounts {
-            rows: Rows::joined(parts, hands),
-            index: empty.filled(&entries, hands),
-            sorted,
-            ..Accounts::default()
-        };
-        if sorted <= MANY {
-            for (at, held) in parts.iter().flatten().enumerate() {
-                accounts.note(held.account.id, at);
-            }
-        }
-        accounts
-    }
-
-    /// Notes the row of an account where [`Accounts::place`] looks first.
-    fn note(&mut self, id: AccountId, at: usize) {
-        if at >= MANY {
-            self.near = Vec::new();
-            return;
-        }
-        if at == SOME {
-            self.near = vec![0; usize::try_from(NEAR).expect("it is small")];
-            for at in 0..SOME {
-                self.near[near(self.rows[at].account.id)] = narrow(at + 1);
-            }
-        }
-        if let Some(place) = self.near.get_mut(near(id)) {
-            *place = narrow(at + 1);
-        }
-    }
-
-    fn place(&self, id: AccountId) -> Option<usize> {
-        let is_it = |at: usize| self.rows[at].account.id == id;
-        let noted = self.near.get(near(id)).and_then(|row| row.checked_sub(1));
-        if let Some(at) = noted.and_then(|row| usize::try_from(row).ok())
-            && is_it(at)
-        {
-            return Some(at);
-        }
-        self.index.find(self.index.hash(id.0), is_it)
-    }
-
-    fn get(&self, id: AccountId) -> Option<&Account> {
-        Some(&self.rows[self.place(id)?].account)
-    }
-
-    fn open(&mut self, account: Account) {
-        let id = account.id;
-        let touched = self.stretch;
-        let at = self.rows.push(Held { account, touched });
-        self.index.insert(self.index.hash(id.0), at);
-        self.note(id, at);
-        if self.sorted == at && (at == 0 || self.rows[at - 1].account.id < id) {
-            self.sorted += 1;
-        } else {
-            self.ordered.insert(id, at);
-        }
-        self.touched.iter_mut().for_each(|all| all.push(at));
-    }
-
-    /// An account that is about to change.
-    fn changing(&mut self, at: usize) -> &mut Account {
-        let held = &mut self.rows[at];
-        if let Some(touched) = &mut self.touched
-            && held.touched != self.stretch
-        {
-            held.touched = self.stretch;
-            touched.push(at);
-        }
-        &mut held.account
-    }
-
-    /// The accounts whose ids lie in `ids`, in id order.
-    fn between(&self, ids: core::ops::RangeInclusive<AccountId>) -> impl Iterator<Item = &Account> {
-        let from = self.sorted_below(|id| id < *ids.start());
-        let to = self.sorted_below(|id| id <= *ids.end());
-        let mut sorted = (from..to).peekable();
-        let mut others = self.ordered.range(ids).peekable();
-        std::iter::from_fn(move || {
-            let at = match (sorted.peek(), others.peek()) {
-                (Some(at), Some((id, _))) if self.rows[*at].account.id < **id => sorted.next(),
-                (_, Some(_)) => others.next().map(|(_, at)| *at),
-                (_, None) => sorted.next(),
-            };
-            at.map(|at| &self.rows[at].account)
-        })
-    }
-
-    /// How many of the sorted rows come before the first whose id is not `low`.
-    fn sorted_below(&self, low: impl Fn(AccountId) -> bool) -> usize {
-        let (mut from, mut to) = (0, self.sorted);
-        while from < to {
-            let middle = usize::midpoint(from, to);
-            if low(self.rows[middle].account.id) {
-                from = middle + 1;
-            } else {
-                to = middle;
-            }
-        }
-        from
-    }
-}
-
-impl Names for Accounts {
-    fn name(&self, row: u32) -> (AccountId, Ledger) {
-        let account = &self.rows[wide(row)].account;
-        (account.id, account.ledger)
-    }
 }
 
 /// A stretch of history that nothing is added to any more, and what the
@@ -338,8 +145,8 @@ impl Book {
     ///
     /// # Panics
     ///
-    /// If the book has handed history to the disk: it cannot then tell by
-    /// itself whether a transfer is new.
+    /// If history has gone to the disk: the book cannot then tell by itself
+    /// whether a transfer is new.
     pub fn execute(&mut self, command: &Command) -> Reply {
         assert!(
             self.recent.base == 0 && self.frozen.is_none(),
@@ -356,11 +163,22 @@ impl Book {
         command: &Command,
         found: BTreeMap<TransferId, Settled>,
     ) -> Reply {
-        // Nearly always there is nothing to hand in, or to clear after.
-        if !found.is_empty() {
-            self.found = found;
+        // Nearly always. The reply is then written where the caller has it:
+        // to copy one that was just written, the processor waits until all it
+        // wrote before has reached the cache.
+        if found.is_empty() {
+            return self.obey(command);
         }
-        let reply = match command {
+        self.found = found;
+        let reply = self.obey(command);
+        // They were for this command. Left here, they would pass for being
+        // in memory when the next one is looked up.
+        self.found.clear();
+        reply
+    }
+
+    fn obey(&mut self, command: &Command) -> Reply {
+        match command {
             Command::CreateAccounts { now, accounts } => self.create_accounts(*now, accounts),
             Command::CreateTransfers { now, transfers } => self.create_transfers(*now, transfers),
             Command::Expire { now } => {
@@ -370,13 +188,7 @@ impl Book {
                     ..Reply::default()
                 }
             }
-        };
-        // They were for this command. Left here, they would pass for being
-        // in memory when the next one is looked up.
-        if !self.found.is_empty() {
-            self.found.clear();
         }
-        reply
     }
 
     fn create_accounts(&mut self, now: u64, accounts: &[Account]) -> Reply {
@@ -654,10 +466,8 @@ impl Book {
             Kind::Hold(PendingState::Open) => {}
         }
         let at = held.expect("it is open");
-        // Deadlines are enforced at batch boundaries, when `expire` runs: a
-        // reservation open at the start of a batch stays resolvable for the
-        // whole batch. Every replica draws the line in the same place, which
-        // is all that determinism needs.
+        // Deadlines count only here, between batches: a reservation open when
+        // a batch starts stays open for all of it, on every replica.
         let parties = self.recent.parties_at(at);
         let [Some(debit), Some(credit)] = [debit, credit] else {
             return Err(TransferError::PendingTransferHasDifferentAccounts);
@@ -778,12 +588,8 @@ impl Book {
         }
     }
 
-    /// A digest of everything the book holds: the clock, every account and
-    /// its totals, every transfer and how it stands, every reservation that
-    /// can lapse, and every movement, account by account and oldest first.
-    /// Two books that answer any question differently have different
-    /// digests, so two copies of a journal can be compared by replaying each
-    /// and reading out one line.
+    /// A digest of everything the book holds. Two books that would answer any
+    /// question differently have different digests.
     pub fn digest(&self) -> Digest {
         let mut transfers: Vec<Settled> = self.recent.settled(&self.accounts).collect();
         transfers.sort_unstable_by_key(|s| s.transfer.id);
@@ -972,6 +778,14 @@ impl Book {
         self.standing(id).map(|s| s.transfer)
     }
 
+    /// The highest that the lower half of an id with this upper half can be,
+    /// of all transfers there are. `None` if that would take a search, or if
+    /// some are on the disk.
+    pub fn highest_under(&self, upper: u64) -> Option<u64> {
+        let whole = self.accounts.touched.is_none();
+        whole.then(|| self.recent.highest_under(upper))?
+    }
+
     /// Where a reservation stands, if `id` names one.
     pub fn pending_state(&self, id: TransferId) -> Option<PendingState> {
         self.standing(id)?.state
@@ -1018,10 +832,36 @@ impl Book {
         self.accounts.between(ids)
     }
 
+    /// A book of its own that begins with these accounts as they are settled
+    /// now: without what is reserved, and without a past. What is done to it
+    /// reaches nobody else's.
+    #[must_use]
+    pub fn fork(&self, ids: core::ops::RangeInclusive<AccountId>) -> Book {
+        let mut fork = Book {
+            clock: self.clock,
+            ..Book::default()
+        };
+        for account in self.accounts_between(ids) {
+            fork.accounts.open(Account {
+                debits_pending: 0,
+                credits_pending: 0,
+                latest: 0,
+                ..account.clone()
+            });
+        }
+        fork
+    }
+
     /// Every account, in id order.
     pub fn accounts(&self) -> impl Iterator<Item = &Account> {
         self.accounts
             .between(AccountId(u128::MIN)..=AccountId(u128::MAX))
+    }
+
+    /// Every transfer there is, whether it settled, waits or was let go, in
+    /// the order the book learned of them.
+    pub fn transfers(&self) -> impl Iterator<Item = Transfer> {
+        self.recent.settled(&self.accounts).map(|s| s.transfer)
     }
 
     /// Settled movements, in the order the book learned of them.
@@ -1061,14 +901,10 @@ impl Book {
             })
     }
 
-    /// An account's posted credit balance as it stood on `effective`
-    /// (valid time), counting only what the book knew by `known_at`
-    /// (transaction time).
-    ///
-    /// The two clocks answer the two questions an auditor asks after a
-    /// restatement: "what did you report for March 31 on April 1?" is
-    /// `(20260331, t_april_1)`; "what is the truth about March 31 today?" is
-    /// `(20260331, u64::MAX)`. See Tom Johnston, *Bitemporal Data*, ch. 1-3.
+    /// An account's posted credit balance at the end of `effective`, by what
+    /// the book knew at `known_at`. "What did you report for March 31 on
+    /// April 1?" is `(20260331, t_april_1)`; the truth about it today is
+    /// `(20260331, u64::MAX)`.
     pub fn credit_balance_as_of(&self, account: AccountId, effective: u32, known_at: u64) -> i128 {
         self.postings_of(account)
             .map(|p| p.toward(account, effective, known_at))
@@ -1154,86 +990,5 @@ impl Iterator for Chain<'_> {
     }
 }
 
-/// A total over many accounts. One account's total fits in a `u128`; a
-/// ledger's need not, and the audit must not trip over its own addition.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct Sum {
-    low: u128,
-    carries: u64,
-}
-
-impl Sum {
-    fn add(&mut self, amount: u128) {
-        let (low, carried) = self.low.overflowing_add(amount);
-        self.low = low;
-        self.carries += u64::from(carried);
-    }
-}
-
-/// `total + by`, refused once it would pass `i128::MAX`. Running totals
-/// are unsigned, balances are signed differences of them; keeping every
-/// total within the signed range is what lets a balance always be exact.
-fn grow(total: u128, by: u128) -> Result<u128, TransferError> {
-    total
-        .checked_add(by)
-        .filter(|sum| *sum <= i128::MAX.unsigned_abs())
-        .ok_or(TransferError::Overflow)
-}
-
-/// Debits `dr` and credits `cr` by `amount`, as a reservation or for good.
-/// On an error the two are not to be used: the caller works on copies.
-fn move_value(
-    dr: &mut Account,
-    cr: &mut Account,
-    amount: u128,
-    pending: bool,
-) -> Result<(), TransferError> {
-    if pending {
-        dr.debits_pending = grow(dr.debits_pending, amount)?;
-        cr.credits_pending = grow(cr.credits_pending, amount)?;
-    } else {
-        dr.debits_posted = grow(dr.debits_posted, amount)?;
-        cr.credits_posted = grow(cr.credits_posted, amount)?;
-    }
-    check_constraints(dr)?;
-    check_constraints(cr)
-}
-
-/// Frees a reservation of `held` between `dr` and `cr`.
-fn release(dr: &mut Account, cr: &mut Account, held: u128) {
-    dr.debits_pending -= held;
-    cr.credits_pending -= held;
-}
-
-/// Ends a reservation of `held` between `dr` and `cr`, moving `settled`
-/// of it for good and freeing the rest. Works on copies, like
-/// [`move_value`].
-fn settle(
-    dr: &mut Account,
-    cr: &mut Account,
-    held: u128,
-    settled: u128,
-) -> Result<(), TransferError> {
-    release(dr, cr, held);
-    dr.debits_posted = grow(dr.debits_posted, settled)?;
-    cr.credits_posted = grow(cr.credits_posted, settled)?;
-    check_constraints(dr)?;
-    check_constraints(cr)
-}
-
-fn check_constraints(a: &Account) -> Result<(), TransferError> {
-    if a.flags.debits_must_not_exceed_credits
-        && a.debits_pending.saturating_add(a.debits_posted) > a.credits_posted
-    {
-        return Err(TransferError::ExceedsCredits);
-    }
-    if a.flags.credits_must_not_exceed_debits
-        && a.credits_pending.saturating_add(a.credits_posted) > a.debits_posted
-    {
-        return Err(TransferError::ExceedsDebits);
-    }
-    Ok(())
-}
-
 #[cfg(kani)]
-mod proofs;
+pub(crate) mod proofs;

@@ -218,6 +218,117 @@ fn a_server_stopped_in_the_middle_goes_on_from_its_record() {
     }
 }
 
+/// A step at one table.
+fn alone(table: i64, step: i64) -> Vec<i64> {
+    [&[6, 1, table][..], &moves(step)[1..6]].concat()
+}
+
+#[test]
+fn a_copied_game_is_in_the_record_and_comes_back_with_it() {
+    let dir = scratch("fork");
+    let day = day(&dir);
+    let record = dir.join("record");
+    let mut server = Server::start(&day, &["--record", text(&record)]);
+    // One game; after seven steps a copy, which then goes its own way.
+    server.ask(&[1, 1, 0, 0, 0, 6000, 3, 50]).unwrap();
+    let mut seen = Vec::new();
+    for step in 0..7 {
+        seen = server.ask(&alone(0, step)).unwrap();
+    }
+    assert_eq!(server.ask(&[5, 1, 0, 1]).unwrap(), seen);
+    let wide = seen.len();
+    let mut other = alone(1, 7);
+    other[7] = 1; // Its last number: it may trade on arriving.
+    other[4] = 40;
+    server.ask(&other).unwrap();
+    let both = server.ask(&[3]).unwrap();
+    assert_eq!(both[..wide], seen);
+    assert_ne!(both[wide..], seen);
+    server.child.kill().unwrap();
+    server.child.wait().unwrap();
+
+    let mut server = Server::start(&day, &["--record", text(&record), "--threads", "1"]);
+    assert_eq!(server.hello["resumed"], 10);
+    assert_eq!(server.ask(&[3]).unwrap(), both);
+    for step in 7..20 {
+        server.ask(&alone(0, step)).unwrap();
+    }
+    // The first game is over and its table waits; the copy has a step less
+    // to go than it, and nothing of it is told twice.
+    for step in 8..20 {
+        server.ask(&alone(1, step)).unwrap();
+    }
+    server.ask(&[5, 1, 0, 1]).unwrap_err();
+    let digests = [0, 1].map(|t| server.ask(&[4, t]).unwrap());
+    assert_ne!(digests[0], digests[1]);
+    server.stop();
+
+    let done = laicai(&[
+        "gym",
+        "check",
+        "--record",
+        text(&record),
+        "--day",
+        text(&day),
+    ]);
+    assert!(done.status.success(), "{done:?}");
+    let said = String::from_utf8(done.stdout).unwrap();
+    let lines: Vec<Value> = said
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 3);
+    assert_eq!([&lines[0]["table"], &lines[1]["table"]], [0, 1]);
+    assert_eq!([&lines[0]["at"], &lines[1]["at"]], [6000, 6000]);
+    assert_ne!(lines[0]["state"], lines[1]["state"]);
+    let last = &lines[2];
+    assert_eq!(
+        [
+            &last["started"],
+            &last["forked"],
+            &last["ended"],
+            &last["refused"]
+        ],
+        [1, 1, 2, 1]
+    );
+}
+
+/// A record of the kind before is its first line and a chain over it, so
+/// one is made here from a record without games.
+#[test]
+fn a_record_from_before_copies_goes_on_without_them() {
+    let dir = scratch("first");
+    let day = day(&dir);
+    let old = dir.join("old");
+    let new = dir.join("new");
+    Server::start(&day, &["--record", text(&new)]).stop();
+    let line = std::fs::read_to_string(&new).unwrap();
+    assert!(line.contains("\"laicai_gym\":2"));
+    std::fs::write(&old, line.replace("\"laicai_gym\":2", "\"laicai_gym\":1")).unwrap();
+
+    let mut server = Server::start(&day, &["--record", text(&old)]);
+    server.ask(&START).unwrap();
+    server.ask(&moves(0)).unwrap();
+    let long = std::fs::read(&old).unwrap().len();
+    server.ask(&[5, 1, 0, 1]).unwrap_err();
+    server.ask(&alone(0, 1)).unwrap_err();
+    assert_eq!(std::fs::read(&old).unwrap().len(), long);
+    server.stop();
+    let server = Server::start(&day, &["--record", text(&old)]);
+    assert_eq!(server.hello["resumed"], 2);
+    server.stop();
+    let check = ["gym", "check", "--record", text(&old), "--day", text(&day)];
+    assert!(laicai(&check).status.success());
+
+    // One whose first line was cut short holds nothing yet, and begins anew.
+    let cut = &std::fs::read(&old).unwrap()[..40];
+    assert!(cut.starts_with(b"{\"laicai_gym\":1,"));
+    std::fs::write(&old, cut).unwrap();
+    let server = Server::start(&day, &["--record", text(&old)]);
+    assert_eq!(server.hello["resumed"], 0);
+    server.stop();
+}
+
 #[test]
 fn a_record_belongs_to_its_rules_and_its_days() {
     let dir = scratch("other");
@@ -359,6 +470,26 @@ fn a_request_that_makes_no_sense_is_answered_and_changes_nothing() {
         // The first of these could start, the second is of no market.
         &[1, 2, 0, 0, 0, 7000, 3, 0, 1, 0, 9, 6000, 4, 0],
         &[2, 0, 0, 0, 0, 0],
+        // Copies: none said, one too few, a table that is not there, twice
+        // to one table, half a pair, more than there can be.
+        &[5],
+        &[5, 2, 0, 1],
+        &[5, 1, 0, 2],
+        &[5, 1, 7, 0],
+        &[5, 1, -1, 0],
+        &[5, 2, 0, 1, 1, 1],
+        &[5, 1, 0, 1, 0],
+        &[5, i64::MAX, 0, 1],
+        // Steps at some tables, as bad.
+        &[6],
+        &[6, -1],
+        &[6, 3, 0, 1],
+        &[6, i64::MAX, 0],
+        &[6, 1, 2, 0, 0, 0, 0, 0],
+        &[6, 1, -1, 0, 0, 0, 0, 0],
+        &[6, 1, 0, 0, 0, 0, 0],
+        &[6, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        &[6, 2, 0, 1, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0],
     ] {
         assert!(server.ask(bad).is_err(), "{bad:?}");
     }
@@ -400,4 +531,132 @@ fn a_flag_or_a_file_that_makes_no_sense_starts_nothing() {
     refused(&["--day", text(&rows)]);
     assert!(!laicai(&["gym", "serve"]).status.success());
     assert!(!laicai(&["gym"]).status.success());
+}
+
+#[test]
+fn a_price_from_outside_goes_from_the_rows_to_what_an_agent_sees() {
+    let dir = scratch("gym-heard");
+    let (from, to) = (dir.join("rows"), dir.join("made.day"));
+    let mut bytes = rows();
+    // Heard once in the market's last second: 90,000.00 in the source's cents.
+    bytes.extend(1_059_900u64.to_le_bytes());
+    for word in [0u32, 9_000_000, 0, 5] {
+        bytes.extend(word.to_le_bytes());
+    }
+    std::fs::write(&from, bytes).unwrap();
+    let done = laicai(&["gym", "build", "--rows", text(&from), "--out", text(&to)]);
+    assert!(done.status.success(), "{done:?}");
+    let said: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!(said["heard"], 1);
+    assert_ne!(said["digest"], hello_day(&day(&scratch("gym-unheard"))));
+
+    let mut server = Server::start(&to, &[]);
+    let (heard, open) = (server.column("heard"), server.column("heard_open"));
+    // One game from just before it was heard, one from just after.
+    let seen = server
+        .ask(&[1, 2, 0, 0, 0, 60_800, 1, 0, 1, 0, 0, 60_950, 1, 0])
+        .unwrap();
+    let width = seen.len() / 2;
+    assert_eq!((seen[heard], seen[open]), (0, 0));
+    assert_eq!(
+        (seen[width + heard], seen[width + open]),
+        (9_000_000, 9_000_000)
+    );
+    server.stop();
+}
+
+/// A venue that says of every order what became of it, measured through the
+/// binary, and a day built with the other guess.
+#[test]
+fn a_guess_is_measured_from_a_file_and_chosen_by_name() {
+    let dir = scratch("guess");
+    let from = dir.join("orders");
+    let mut bytes = b"laicai gym order".to_vec();
+    // When, which order, price, quantity, what: three buys of 10 at 500, the
+    // first goes, a fourth comes, the second goes, 15 are sold.
+    for (at, row) in [
+        (0u64, [1u32, 500, 10, 0]),
+        (1, [2, 500, 10, 0]),
+        (2, [3, 500, 10, 0]),
+        (3, [1, 0, 0, 2]),
+        (4, [4, 500, 10, 0]),
+        (5, [2, 0, 0, 2]),
+        (7, [3, 0, 10, 3]),
+        (7, [4, 0, 5, 3]),
+    ] {
+        bytes.extend(at.to_le_bytes());
+        bytes.extend(row.iter().flat_map(|w| w.to_le_bytes()));
+    }
+    std::fs::write(&from, &bytes).unwrap();
+    let measure = ["gym", "measure", "--orders", text(&from), "--every", "3"];
+    let done = laicai(&measure);
+    let said: Value = serde_json::from_slice(&done.stdout).unwrap();
+    assert_eq!((&said["agents"], &said["traded"]), (&1.into(), &1.into()));
+    assert_eq!(said["newest"]["missed"], 1);
+    assert!(said["drawn"].is_object());
+
+    std::fs::write(&from, &bytes[..bytes.len() - 1]).unwrap();
+    assert!(!laicai(&measure).status.success());
+    let (rows, day) = (dir.join("rows"), dir.join("day"));
+    std::fs::write(&rows, self::rows()).unwrap();
+    let build = |more: &[&str]| {
+        let args = ["gym", "build", "--rows", text(&rows), "--out", text(&day)];
+        laicai(&[&args, more].concat()).status.success()
+    };
+    assert!(build(&["--cancels", "drawn", "--seed", "4"]));
+    let drawn = Server::start(&day, &[]);
+    drawn.stop();
+    assert!(!build(&["--cancels", "oldest"]));
+    assert!(!build(&["--seed", "4"]));
+}
+
+/// A market that reacts is asked for by a flag, is in the record, and goes
+/// on from it; a record made with other rules is refused.
+#[test]
+fn a_market_that_reacts_is_played_recorded_and_checked() {
+    let dir = scratch("reacts");
+    let (day, record) = (day(&dir), dir.join("record"));
+    let flags = ["--record", text(&record), "--impact", "1000"];
+    let flags = [&flags[..], &["--impact-fades", "5000"]].concat();
+    let mut server = Server::start(&day, &flags);
+    assert_eq!(server.hello["impact"], 1000);
+    let ask = server.column("ask0_price");
+    server
+        .ask(&[1, 2, 0, 0, 0, 500, 1, 0, 1, 0, 0, 500, 1, 0])
+        .unwrap();
+    // At one table 40 are bought, at the other nothing.
+    let step = [2, 9, 40, 0, 0, 1, 0, 0, 0, 0, 0];
+    let seen = server.ask(&step).unwrap();
+    let there = seen.len() / 2;
+    assert_eq!((seen[ask], seen[there + ask]), (540, 520));
+    server.stop();
+    let mut again = Server::start(&day, &flags);
+    assert_eq!(again.hello["resumed"], 2);
+    assert_eq!(again.ask(&[3]).unwrap(), seen);
+    again.stop();
+    let check = [
+        "gym",
+        "check",
+        "--record",
+        text(&record),
+        "--day",
+        text(&day),
+    ];
+    assert!(laicai(&check).status.success());
+
+    let serve = ["gym", "serve", "--day", text(&day), "--games", "2"];
+    assert!(
+        !laicai(&[&serve[..], &["--impact", "0"]].concat())
+            .status
+            .success()
+    );
+    assert!(
+        !laicai(&[&serve[..], &["--impact-fades", "9"]].concat())
+            .status
+            .success()
+    );
+    // The hello of a market that does not says nothing of it.
+    let still = Server::start(&day, &[]);
+    assert_eq!(still.hello.get("impact"), None);
+    still.stop();
 }

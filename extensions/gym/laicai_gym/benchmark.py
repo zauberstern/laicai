@@ -25,6 +25,7 @@ def _days(month, first, last):
 
 # In the order of time. 10 April is in none of them: earlier work on laicai
 # had looked at it.
+SEEN = "2026-04-10"
 SPLITS = {
     "train": _days(3, 6, 11),
     "tune": _days(3, 15, 17),

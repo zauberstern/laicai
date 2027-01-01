@@ -1,12 +1,8 @@
-//! Domain-separated BLAKE3 digests.
+//! BLAKE3 digests, each for one purpose.
 //!
-//! A digest in laicai always answers two questions: *what bytes* and *for what
-//! purpose*. The purpose is a [`Domain`], fed to BLAKE3's key-derivation mode
-//! as its context string. Two digests over identical bytes in different
-//! domains are unrelated, which closes a whole family of substitution attacks
-//! (a receipt hash presented as a log leaf, a schema hash presented as a
-//! receipt, and so on). See David Wong, *Real-World Cryptography*, ch. 2, or
-//! the BLAKE3 specification §5.3 for the construction.
+//! The purpose is a [`Domain`], the context string of BLAKE3's key
+//! derivation. The same bytes in two domains have unrelated digests, so a
+//! receipt can never pass for a leaf of the log.
 
 use core::fmt;
 use std::sync::OnceLock;
@@ -63,6 +59,18 @@ pub enum Domain {
     GymRecord,
     /// A proposal to cancel debts around loops.
     Netting,
+    /// What one party has, under a total of what all have.
+    TotalLeaf,
+    /// Two parts of such a total, added up.
+    TotalNode,
+    /// The bytes a notary signs when it vouches for such a total.
+    Total,
+    /// What keeps a party's leaf from being guessed.
+    TotalSalt,
+    /// An order given to a payment house, with all the orders before it.
+    Orders,
+    /// The bytes a party signs when it gives a payment house an order.
+    SignedOrder,
 }
 
 impl Domain {
@@ -90,10 +98,16 @@ impl Domain {
             Domain::GymDay => "laicai 2026 gym day v1",
             Domain::GymRecord => "laicai 2026 gym record v1",
             Domain::Netting => "laicai 2026 netting v1",
+            Domain::TotalLeaf => "laicai 2026 total leaf v1",
+            Domain::TotalNode => "laicai 2026 total node v1",
+            Domain::Total => "laicai 2026 total v1",
+            Domain::TotalSalt => "laicai 2026 total salt v1",
+            Domain::Orders => "laicai 2026 orders v1",
+            Domain::SignedOrder => "laicai 2026 signed order v1",
         }
     }
 
-    const ALL: [Domain; 22] = [
+    const ALL: [Domain; 28] = [
         Domain::SealLeaf,
         Domain::SealNode,
         Domain::SealFresh,
@@ -116,15 +130,18 @@ impl Domain {
         Domain::GymDay,
         Domain::GymRecord,
         Domain::Netting,
+        Domain::TotalLeaf,
+        Domain::TotalNode,
+        Domain::Total,
+        Domain::TotalSalt,
+        Domain::Orders,
+        Domain::SignedOrder,
     ];
 
-    /// Starts an incremental hash in this domain.
-    ///
-    /// Deriving a domain's key hashes its context string, which costs more
-    /// than hashing a tree node does. The derived hashers are made once and
-    /// copied from then on.
+    /// Starts an incremental hash in this domain. Deriving the key costs more
+    /// than hashing a tree node, so it is done once and copied.
     pub fn hasher(self) -> blake3::Hasher {
-        static READY: OnceLock<[blake3::Hasher; 22]> = OnceLock::new();
+        static READY: OnceLock<[blake3::Hasher; 28]> = OnceLock::new();
         READY.get_or_init(|| Domain::ALL.map(|d| blake3::Hasher::new_derive_key(d.context())))
             [self as usize]
             .clone()

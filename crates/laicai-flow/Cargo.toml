@@ -1,6 +1,6 @@
 [package]
 name = "laicai-flow"
-description = "Who may see what, and what untrusted text may influence: labels, sealed handles, capabilities and Cedar policy."
+description = "Who may see what, and what untrusted text may influence: sealed handles, capabilities and Cedar policy."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,13 +11,14 @@ repository.workspace = true
 [dependencies]
 laicai-core.workspace = true
 cedar-policy.workspace = true
+cedar-policy-symcc.workspace = true
 ring.workspace = true
 ed25519-dalek.workspace = true
 serde_json.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
-proptest.workspace = true
 
 [[bench]]
 name = "decide"
