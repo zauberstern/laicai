@@ -6,9 +6,40 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
-- **Fixed:** a movement out of a bank's file could be booked a second time
-  once the first booking had left the server's memory for the history on the
-  disk.
+## 0.4.1, 2027-01-01
+
+One fix, and it is about money. If you run laicai with `--history`, please update.
+
+**Fixed**
+
+- **A bank's movement is booked once, however long ago it was.** With `serve --history`, old
+  bookings move from the server's memory to the disk. The check for "did we book this already?"
+  looked only in the memory, so the same line of a bank's file could be proposed and approved a second time.
+  In our test the client was 914.90 EUR short afterwards. Now the check looks in the
+  whole book, and if the disk cannot be read, the proposal is refused.
+  ([#95](https://github.com/zauberstern/laicai/pull/95))
+
+**Thank you, @kirillspv**
+
+This is the first fix in laicai from outside the project. @kirillspv found a promise we were
+breaking, wrote the fix and the test that holds it, and explained both in
+[#56](https://github.com/zauberstern/laicai/pull/56). The fix in this release is their commit.
+
+**Before you update**
+
+- There is nothing to change. The journal, the log and the history of 0.4.0 open as they are, and a movement
+  that 0.4.0 booked is recognised.
+- If you used `--history` with an earlier version, compare the cash in your book with your bank's statement
+  once. A movement that was booked twice leaves it off by that amount. It can only have
+  happened if a person approved the second one, and the signed log says who and when.
+
+**Get it**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/install.sh | sh
+```
+
+Everything else is as in 0.4.0.
 
 ## 0.4.0, 2026-12-31
 
