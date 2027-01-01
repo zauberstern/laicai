@@ -14,9 +14,27 @@ time,from,to,currency,amount
 1,A,B,EUR,900
 2,B,C,EUR,890
 3,C,A,EUR,880
-$ laicai shapes --payments payments.csv --within 604800
-{"line":4,"loops":{"3":1},"spreads":0,"shapes":[{"shape":"loop","lines":[2,3]}],"whole":true}
+$ laicai shapes --payments payments.csv --within 604800 | jq
+{
+  "line": 4,
+  "loops": {
+    "3": 1
+  },
+  "spreads": 0,
+  "shapes": [
+    {
+      "shape": "loop",
+      "lines": [
+        2,
+        3
+      ]
+    }
+  ],
+  "whole": true
+}
 ```
+
+laicai prints one answer to a line, and `jq` sets it out.
 
 `--within` is how far back to look (a day of seconds unless told
 otherwise), `--spread-within` the same for spreads, `--longest-loop` from 2

@@ -1,12 +1,12 @@
 # Benchmarks
 
-One small program, nine races. Each part of laicai that has a rival met the best open
-engine we could find in its field, on real data where there was any. It was ahead in
+Nine parts of laicai were each raced against the best open
+engine we found in its field, on real data where there was any. laicai was ahead in
 eight and level in the ninth.
 
-This page is the scoreboard. Every row links to how it was done, how sure we are, and
-the rounds laicai lost. If you would rather have [the
-stories](https://zauberstern.github.io/laicai/stories.html), they are more fun.
+This page is the summary. Every row links to its method, its intervals and
+the rounds laicai lost. What the data showed is in [the
+findings](https://zauberstern.github.io/laicai/stories.html).
 
 ![Times as fast as the best open engine in each of nine fields](bench/glance.svg)
 

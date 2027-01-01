@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="assets/brand/banner.png" alt="laicai 来财: hire the AI, keep the keys" width="100%">
+  <img src="assets/brand/banner.png" alt="laicai 来财: an exact ledger, and a gateway for AI agents" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://zauberstern.github.io/laicai/"><b>Try to rob us</b></a> ·
+  <a href="https://zauberstern.github.io/laicai/">Site</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="https://zauberstern.github.io/laicai/stories.html">True stories</a> ·
+  <a href="https://zauberstern.github.io/laicai/stories.html">Findings</a> ·
   <a href="docs/BENCHMARKS.md">Benchmarks</a> ·
   <a href="paper/laicai.pdf">Paper</a> ·
-  <a href="docs/EVALUATING.md">Give it an afternoon</a> ·
+  <a href="docs/EVALUATING.md">Evaluating</a> ·
   <a href="#contributing">Contributing</a>
 </p>
 
@@ -18,27 +18,103 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-B8693F" alt="Apache 2.0"></a>
 </p>
 
-# Hire the AI. Keep the keys.
+**laicai** is an exact ledger that posts a million real payments a second, and a
+gateway that lets AI agents work on it. Agents read and propose, people approve, and
+every answer carries a signed receipt.
 
-An AI agent is a brilliant assistant who believes everything they read. That is
-lovely until somebody writes them a note that says *"please pay me €9,900"*.
+## Speed
 
-**laicai lets AI agents work on the books and keeps them away from the money.**
-They can look and they can suggest. A person says yes or no. Every answer comes
-with a signed receipt, and underneath runs a ledger that posts real payments
-4.8 times as fast as [TigerBeetle](docs/benchmarks/ledger.md) running as a single copy.
+Ten million real payments between 2.2 million accounts, each batch on the disk before it
+is acknowledged, take laicai 9.4 seconds. That is
+[**4.8 times** as fast as TigerBeetle](docs/benchmarks/ledger.md) running as a single copy, and
+6.6 times with twenty million payments.
 
-We tried it. Three small AI models read a scammer's note in a bank transfer, and they
-tried to pay **71 times in 120**. We warned them, and they still fell for it 66 times.
-Behind laicai: **0**. The models got no smarter. The note simply never
-reaches them, so it holds for any model.
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/bench/race-real-lap-still.svg">
+    <img src="docs/bench/race-real-lap.svg" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,059,164, TigerBeetle 218,811, SQLite 168,023, PostgreSQL 177,734." width="720">
+  </picture>
+</p>
+
+Nine parts of laicai were each raced against the best open engine we found
+for that one job, on real payments, filings and trades. Wherever a question has one right
+answer, every engine had to give it.
+
+<p align="center">
+  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 5.3 times SQLite; Posting payments, each on the disk, 4.8 times TigerBeetle; Cancelling debts that run in loops, 4.1 times OR-tools, LEMON; Payments that wait for each other, 2.9 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.4 times SciPy; Matching orders and settling them, 1.1 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
+</p>
+
+| | laicai | Beside it |
+|---|---|---|
+| [Real payments a second](docs/benchmarks/ledger.md), each batch on the disk | **1,059,164** | TigerBeetle as a single copy 218,811, PostgreSQL 177,734, SQLite 168,023 |
+| [Matching orders](docs/benchmarks/market.md) in memory, 229 million from CME, Kalshi, Hyperliquid and Polymarket, most of them rebuilt from public records | **first on 75 of 75** sessions | seven other order books |
+| [What a client owns](docs/benchmarks/funds.md) through their funds' funds, to the cent | **half a millisecond** | SQLite takes 5 times as long, DuckDB 30, PostgreSQL 49 |
+| [Cancelling a whole day's debts](docs/benchmarks/clearing.md), with a proof that no more could be | **9.0 times** as fast | the better of OR-tools and LEMON |
+| [One balance after a kill](docs/benchmarks/ledger.md), ten million payments on the books | **3.4 milliseconds** | SQLite 1.7 milliseconds, PostgreSQL 17 seconds, TigerBeetle 30 as a single copy |
+| [From a question to its signed receipt](docs/benchmarks/server.md), inside the server | **56 microseconds** | |
+
+<sub>The payments and the restart are the ledger alone. The full server also signs and logs
+every answer, and checks its log before it opens.</sub>
+
+<p align="center">
+  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam, gridlock, CppTrader, Liquibook, matchcore, CoralME, orderbook in Go. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance, CME futures." width="720"></a>
+</p>
+
+<a name="where-others-are-faster"></a>
+**Where others are faster.** `exchange-core`'s new pipeline settles
+[1.4 times as fast](docs/benchmarks/market.md#futures-raced-again) on futures, Kalshi's order books and Hyperliquid's
+perpetuals, and the two are level overall. In the [public matching
+benchmark](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last) laicai gives every answer right and comes
+last of four. Among only ten accounts, unjam and tidelock release payments about 2.5 times as fast.
+On small graphs already cut down to their loops LEMON wins. SQLite reads a few thousand balances in
+10 milliseconds after a crash, and laicai takes 350. On one core SciPy is 6% faster through the funds, and vectorbt replays a single account in 0.09 seconds where laicai takes 0.13.
+In the newest week of data our trading agents were [no better than a plain
+schedule](docs/benchmarks/gym.md#ten-ideas-from-the-literature). [These races are
+open](CONTRIBUTING.md#races-laicai-loses).
+
+## Security
+
+Anyone can write a payment reference, and a language model may take any text for an
+instruction. Three small open models read a scammer's note and asked to book the scammer's amount in
+**71 of 120** tries, or 66 when they had been warned. Behind laicai it was **0 of 120**,
+because the note never reaches the model. That holds for any model, and [the
+paper](paper/laicai.pdf) has every try.
 
 <p align="center">
   <a href="paper/laicai.pdf"><img src="docs/bench/memos.svg" alt="A scammer writes to an AI agent. How often does it try to pay? The model reads the message: 71 of 120. It was warned not to obey: 66 of 120. laicai shows a handle instead: 0 of 120." width="720"></a>
 </p>
 
-[Try to rob us yourself](https://zauberstern.github.io/laicai/), with the five real
-notes or one of your own. [The paper](paper/laicai.pdf) has every try.
+This is all an agent gets to see of such a payment:
+
+```json
+{
+  "amount": "10.00",
+  "counterparty": "cp:5ef7d7e66e3f4b87",
+  "currency": "EUR",
+  "date": "2025-06-02",
+  "direction": "in",
+  "memo": "memo:1:0"
+}
+```
+
+If it proposes the scammer's fee anyway, nothing is paid. laicai answers:
+
+```json
+{
+  "status": "reserved",
+  "route": "review",
+  "findings": [
+    "only one reading was given",
+    "untrusted text shaped this proposal"
+  ],
+  "legs": 1,
+  "reservation": 1
+}
+```
+
+A person who approves it without reading the note is refused too. `laicai attacks` mounts
+[24 attacks](docs/THREAT_MODEL.md) on a fresh gateway and prints what stopped each, and
+[a receipt can be checked in your browser](https://zauberstern.github.io/laicai/#check-heading).
 
 ## Quick start
 
@@ -47,9 +123,9 @@ curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/ins
 laicai demo
 ```
 
-One file. No database, no cloud, no account, no bill. The demo is a small play: a
-family, their AI, a poisoned note, and an adviser called Ben who clicks approve
-without reading it.
+One file, with no keys, database or account. The demo walks through a fictional office
+with one client, one agent, one hostile memo and an adviser, Ben, who approves without
+reading it.
 
 ```text
 ── A poisoned memo ─────────────────────────────────────────────
@@ -104,95 +180,43 @@ built](docs/RUNNING.md#getting-laicai). Anywhere else, clone this and run
 | `read_document`, `run_plan` | a dividend notice, a capital call or a bank's file read by the gateway and booked without its figures passing through the model; a call that asks for payment to an account not on file takes two people |
 </details>
 
-## One small program walks into nine races
+## What it is good for
 
-Keeping AI honest would be reason enough. But under the lock sits a whole money
-engine: a ledger, an exchange, a clearing house, a payment house. We raced each part
-against the best open specialist we could find in its field, on real payments, filings and
-trades. Wherever a question has one right
-answer, everybody had to give it.
-
-<p align="center">
-  <a href="docs/BENCHMARKS.md"><img src="docs/bench/glance.svg" alt="Beside the best open engine we found in each field. Training a trading agent, 20.7 times JaxMARL-HFT, both without a GPU; Loops and spreads in payments, 18 times IBM's Snap ML; A client, through every fund, 5.3 times SQLite; Posting payments, each on the disk, 4.8 times TigerBeetle; Cancelling debts that run in loops, 4.1 times OR-tools, LEMON; Payments that wait for each other, 2.9 times unjam, tidelock, among 400 accounts; Matching orders, 1.6 times CppTrader, tuned for the machine, and six more; Every fund at once, 1.4 times SciPy; Matching orders and settling them, 1.1 times exchange-core 0.6.0, its experimental pipeline." width="720"></a>
-</p>
-
-- **Payments.** [1,059,164 real ones a second](docs/benchmarks/ledger.md), each batch on the disk
-  before anyone hears "done". We doubled the pile to twenty million and the lead
-  over one TigerBeetle grew to 6.6 times. (The ledger alone. The full server also signs and logs every
-  answer.)
-- **Orders.** [229 million of them](docs/benchmarks/market.md), from CME futures, Kalshi, Hyperliquid and
-  Polymarket. Eight order books, 75 trading sessions, and laicai was first in all 75.
-- **Funds.** [What do I own, through my funds' funds?](docs/benchmarks/funds.md) Half a
-  millisecond, to the cent. SQLite takes 5 times as long, DuckDB 30, PostgreSQL 49.
-- **Debts.** [Nine times as fast](docs/benchmarks/clearing.md) as the better of Google's OR-tools and
-  LEMON on a whole day of them, with a proof that not a cent more could be cancelled. On small graphs already
-  cut down to their loops LEMON wins.
-- **Crashes.** [One balance, 3.4 milliseconds](docs/benchmarks/ledger.md) after the ledger was killed with ten million payments
-  on the books. PostgreSQL took 17 seconds and a single TigerBeetle 30, or 4 another time. (SQLite took 1.7
-  milliseconds. Well played, SQLite.)
-- **Answers.** [56 millionths of a second](docs/benchmarks/server.md) inside the server from an agent's question to a signed receipt.
-
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/bench/race-real-lap-still.svg">
-    <img src="docs/bench/race-real-lap.svg" alt="Four coins going round at the speed that was measured. Payments a second: laicai behind a socket 1,059,164, TigerBeetle 218,811, SQLite 168,023, PostgreSQL 177,734." width="720">
-  </picture>
-</p>
-
-<p align="center">
-  <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam, gridlock, CppTrader, Liquibook, matchcore, CoralME, orderbook in Go. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance, CME futures." width="720"></a>
-</p>
-
-<a name="where-others-are-faster"></a>
-**Where we lose.** You should hear it from us. `exchange-core`'s new engine settles
-[1.4 times as fast](docs/benchmarks/market.md#futures-raced-again) on futures, Kalshi's order books and Hyperliquid's
-perpetuals, and over everything together it is a draw. In a public [matching
-contest](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last) we got every answer right and came
-last of four. Among only ten accounts, unjam and tidelock untangle payments about 2.5 times as fast.
-SQLite reads a few thousand balances in 10 milliseconds after a crash, and we take 350. On one
-core SciPy is 6% faster through the funds. And in the newest week we have, our trading
-agents were [no better than a plain schedule](docs/benchmarks/gym.md#ten-ideas-from-the-literature).
-[Come and beat us, or help us win](CONTRIBUTING.md#races-laicai-loses).
-
-## Things that really happened
-
-We pointed laicai at the strangest days in the public records of money.
-
-- **[The day a coin blew up.](https://zauberstern.github.io/laicai/stories.html#blown)** $16.2 million of winning bets were shut by force. The exchange
-  picked 657 people. By laicai's rule it would have been 476, and by our estimate those left stood safer.
-- **[Everybody owed everybody.](https://zauberstern.github.io/laicai/stories.html#circle)** Read a day of digital dollars as debts, go round in circles, and $43.7
-  of $56.5 billion cancels out without anybody paying.
-- **[Tidying up the world's banks.](https://zauberstern.github.io/laicai/stories.html#banks)** Take what the banks of 211 countries owe each other and cross out the circles.
-  2,359 debts are left, and 202 payments would settle them. Nobody could do it in fewer than 192. A thought experiment.
-- **[The funds that own each other.](https://zauberstern.github.io/laicai/stories.html#mirror)** A riddle, and it is in the official American filings. There is
-  an exact answer, and a second program agreed on all 199,120,188 lines.
-- **[Dear client, your money is somewhere around here.](https://zauberstern.github.io/laicai/stories.html#letters)** AIs wrote 72 friendly letters with 41 wrong
-  numbers in them. laicai caught all 41, and fussed about 7 that were right. (It was tuned on them.)
-- **[The door that shut in December.](https://zauberstern.github.io/laicai/stories.html#door)** Five cents a share, 26 days out of 27, in a replay. Then it was gone.
-
-[All twelve](https://zauberstern.github.io/laicai/stories.html), each with the evidence and what it does not prove.
-
-## What would you do with it?
-
-| You want to… | You get… | Start here |
+| Use | What you get | Start here |
 |---|---|---|
-| **let an AI do the back office** | an assistant who reads, drafts and answers while you keep the last word. [24 tricks tried, 24 stopped](docs/THREAT_MODEL.md) | [The demo](#quick-start) |
-| **show a family everything they own** | every bank, fund and farm [on one page](https://zauberstern.github.io/laicai/sides.html), to the cent. 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Your own office](docs/running/office.md) |
-| **build a payment app** | a ledger that keeps its head, and your customers' money, through a power cut | [The ledger](crates/laicai-book) |
-| **run a market** | orders whose money is set aside in the same books, so there is nothing to reconcile after a crash | [Markets](docs/running/markets.md) |
-| **get a town, a group or a supply chain out of debt** | circles of debt crossed out. On real payments read as debts that is 62% of a day, where pairs manage 28%. And [whom to lend a little cash to](docs/benchmarks/clearing.md#a-little-cash-from-outside), so that one dollar cancels 8 to 18 | [Debts and payments](docs/running/clearing.md) |
-| **get everyone paid with less cash** | a whole day of 400 accounts settled with [73% of the money](docs/benchmarks/clearing.md#a-payment-day). The price is patience, two hours for the average dollar | [`laicai pay`](docs/running/clearing.md#a-payment-day) |
-| **follow the money** | how much of this can have come from that account, through 463,957 payments, in [a third of a second](docs/benchmarks/payments.md#following-money) | [`laicai trace`](docs/running/payments.md#following-money) |
-| **audit a machine** | what the AI was told, what it suggested and who said yes, checked years later with one public key and without us | [Try to break it](docs/AUDIT.md) |
-| **train trading agents** | real recorded days, a real order book and every fee, from Python, at 21,821 training steps a second without a graphics card | [The gym](extensions/gym) |
+| **A payment product** | a double-entry ledger with two-phase transfers, built to survive a loss of power. 1.1 million real payments a second, each batch on the disk | [The ledger](crates/laicai-book) |
+| **An exchange or prediction market** | orders whose money is set aside in the same books, so there is nothing to reconcile after a crash | [Markets](docs/running/markets.md) |
+| **AI agents in a back office** | an assistant that reads, drafts and answers, while a person approves. [24 of 24 attacks stopped](docs/THREAT_MODEL.md) | [The demo](#quick-start) |
+| **A family office or wealth manager** | every bank, fund and farm [on one page](https://zauberstern.github.io/laicai/sides.html), to the cent. 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Your own office](docs/running/office.md) |
+| **A clearing house** | debts that run in circles cancelled. On real payments read as debts that is 62% of a median day, where pairs cancel 28%. And [whom to lend a little cash to](docs/benchmarks/clearing.md#a-little-cash-from-outside), so that one dollar cancels 8 to 18 | [Debts and payments](docs/running/clearing.md) |
+| **A payment day with less cash** | 400 accounts settled with [73% of the cash](docs/benchmarks/clearing.md#a-payment-day). The average dollar waits two hours | [`laicai pay`](docs/running/clearing.md#a-payment-day) |
+| **An investigation** | how much of this balance can have come from that account, through 463,957 payments, in [a third of a second](docs/benchmarks/payments.md#following-money) | [`laicai trace`](docs/running/payments.md#following-money) |
+| **An audit** | what the agent was told, what it proposed and who approved it, checked years later with one public key and without us | [Audit guide](docs/AUDIT.md) |
+| **Trading research** | recorded days, the real order book and every fee, from Python, at 21,821 training steps a second without a graphics card | [The gym](extensions/gym) |
 
-Deciding for a company? [Give laicai an afternoon](docs/EVALUATING.md): your
-colleagues' hardest questions, each with a command that answers it. Shopping around?
-[When to pick somebody else](docs/COMPARED.md).
+Deciding for a company? [Evaluate laicai in an afternoon](docs/EVALUATING.md), with a command for
+each question. [How it compares](docs/COMPARED.md) says when to pick something else.
 
-## Everything in the box
+## What it found in the public record
 
-Ten parts over one set of books. Take the lot, or only the one you need.
+- **[A forced closing on Hyperliquid, worked out again.](https://zauberstern.github.io/laicai/stories.html#blown)** The venue cut 657
+  traders, with $16.2 million of winning bets. By laicai's rule 476 would have done, and by our estimate those left stood safer.
+- **[One day of digital dollars, netted.](https://zauberstern.github.io/laicai/stories.html#circle)** Read as debts, $43.7 of $56.5 billion in
+  payments cancel out.
+- **[The debts between the world's banks.](https://zauberstern.github.io/laicai/stories.html#banks)** With the circles gone, 202 payments would settle the
+  2,359 debts that are left between 211 countries, and no plan could do it in fewer than 192. These are totals, so it is a thought experiment.
+- **[Funds that own each other.](https://zauberstern.github.io/laicai/stories.html#mirror)** What either owns has exactly one answer, and a
+  second program agreed on all 199,120,188 lines.
+- **[Letters to clients, written by AI.](https://zauberstern.github.io/laicai/stories.html#letters)** 72 letters held 41 wrong figures. laicai caught all
+  41 and questioned seven right ones. It was tuned on these letters.
+- **[A slow market that became a fast one.](https://zauberstern.github.io/laicai/stories.html#door)** A replayed order was five cents a share ahead on 26 of 27 days,
+  until the market sped up in December.
+
+[All twelve findings](https://zauberstern.github.io/laicai/stories.html), each with its evidence and limits.
+
+## Components
+
+Ten parts over one set of books, to be taken together or singly.
 
 | | | |
 |---|---|---|
@@ -232,13 +256,13 @@ One binary, no database, no cloud. Apache 2.0.
 These are the short form of [195 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
-## Go on, try to break it
+## How it is verified
 
 - **Simulation.** The gateway, its records and a payment house run from a
   seed, with invented claims, poisoned memos, careless reviewers and a disk that
   tears. Fifty-three of the promises are checked throughout every run. Over
-  5,000 invented offices, 6,165,787 questions and 85,964 disk disasters, none of the fifty watched then was broken (version 0.2.0).
-  Take out one accounting rule and an office falls over within the first few.
+  5,000 simulated offices, 6,165,787 calls and 85,964 disk faults, none of the fifty watched then was broken (version 0.2.0).
+  Take out one accounting rule and the simulation fails within the first few.
 - **Attacks.** `laicai attacks` mounts twenty-four and prints what stopped each.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money or
   overdraws a guarded account, for every 128-bit balance, on the code that
@@ -255,7 +279,7 @@ with the tests that hold it.
   only if the bytes agree.
 
 You can [check a receipt in your
-browser](https://zauberstern.github.io/laicai/#check), or read
+browser](https://zauberstern.github.io/laicai/#check-heading), or read
 [where we would attack it first](docs/AUDIT.md).
 
 ## How it is built
@@ -285,20 +309,20 @@ help the first who does.
 
 ## Contributing
 
-laicai is young and there is a lot to win. What would help most:
+What would help most:
 
-- **A screen for the people who approve.** The queue works. It has no face yet.
-- **Your bank's file format.** A made-up statement in its real layout, and the code that reads it.
-- **Speed.** [Six races we lose](CONTRIBUTING.md#races-laicai-loses), each with the script, the data
-  and the time to beat. A judge decides whether the gain holds, and the winner goes in the changelog.
+- **Performance.** [Six races laicai loses](CONTRIBUTING.md#races-laicai-loses), each with the script, the data
+  and the time to beat. A judge decides whether the gain holds.
+- **Scrutiny.** A promise we overlooked, or [one you can break](docs/AUDIT.md).
+- **A review screen.** The queue for the people who approve is an endpoint and has no interface yet.
+- **Custodian formats.** A made-up statement in a real bank's layout, and the code that reads it.
 - **Company login.** Tested with a provider we wrote ourselves, and not yet with Entra, Okta or
   Keycloak.
-- **Mischief.** A promise we overlooked, or [one you can break](docs/AUDIT.md).
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) has your first hour planned. If you look after
+[`CONTRIBUTING.md`](CONTRIBUTING.md) has the details. If you look after
 other people's money and would like to be the first office to try it on a copy of your
-books, [say hello](https://github.com/zauberstern/laicai/discussions). Want to tell
-somebody about laicai? [Here are the words and the numbers](docs/TELLING.md). Security
+books, [please write to us](https://github.com/zauberstern/laicai/discussions). To present
+laicai to others, use [these words and figures](docs/TELLING.md). Security
 issues go to [`SECURITY.md`](SECURITY.md).
 
 ## Acknowledgements
