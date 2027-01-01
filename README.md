@@ -51,7 +51,7 @@ answer, every engine had to give it.
 | [Matching orders](docs/benchmarks/market.md) in memory, 229 million from CME, Kalshi, Hyperliquid and Polymarket, most of them rebuilt from public records | **first on 75 of 75** sessions | seven other order books |
 | [What a client owns](docs/benchmarks/funds.md) through their funds' funds, to the cent | **half a millisecond** | SQLite takes 5 times as long, DuckDB 30, PostgreSQL 49 |
 | [Cancelling a whole day's debts](docs/benchmarks/clearing.md), with a proof that no more could be | **9.0 times** as fast | the better of OR-tools and LEMON |
-| [One balance after a kill](docs/benchmarks/ledger.md), ten million payments on the books | **3.4 milliseconds** | SQLite 1.7 milliseconds, PostgreSQL 17 seconds, TigerBeetle 30 as a single copy |
+| [One balance after a kill](docs/benchmarks/ledger.md), ten million payments on the books | **3.4 milliseconds** | SQLite 1.7 milliseconds, PostgreSQL 17 seconds, TigerBeetle 30 as a single copy. Those two take 0.15 and 4 if killed just after a checkpoint |
 | [From a question to its signed receipt](docs/benchmarks/server.md), inside the server | **56 microseconds** | |
 
 <sub>The payments and the restart are the ledger alone. The full server also signs and logs
