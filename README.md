@@ -300,9 +300,7 @@ One process writes the books. Copies on other machines can be made to
 [agree before anyone is answered](docs/running/keeping.md#machines-that-must-agree),
 but when the server is lost a person starts the next one. laicai does not
 fetch from your custodian, does not price anything, does not terminate TLS,
-and has a review queue without a screen in front of it. With `--history`, a
-bank's movement booked long ago can be proposed a second time, and the
-reviewer is not warned ([#56](https://github.com/zauberstern/laicai/pull/56)). The [threat
+and has a review queue without a screen in front of it. The [threat
 model](docs/THREAT_MODEL.md) says what is left to you. The project is
 young: nobody has yet run it on a real client's books, and we would be glad to
 help the first who does.
