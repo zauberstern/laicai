@@ -1,7 +1,7 @@
 # Benchmarks
 
-Each part of laicai that has a rival was raced against the best open
-engine we found in its field, on real data where there was any. It was ahead in
+Nine parts of laicai were each raced against the best open
+engine we found in its field, on real data where there was any. laicai was ahead in
 eight and level in the ninth.
 
 This page is the summary. Every row links to its method, its intervals and

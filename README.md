@@ -36,7 +36,7 @@ is acknowledged, take laicai 9.4 seconds. That is
   </picture>
 </p>
 
-Every part of laicai with a counterpart was raced against the best open engine we found
+Nine parts of laicai were each raced against the best open engine we found
 for that one job, on real payments, filings and trades. Wherever a question has one right
 answer, every engine had to give it.
 
@@ -47,14 +47,14 @@ answer, every engine had to give it.
 | | laicai | Beside it |
 |---|---|---|
 | [Real payments a second](docs/benchmarks/ledger.md), each batch on the disk | **1,059,164** | TigerBeetle as a single copy 218,811, PostgreSQL 177,734, SQLite 168,023 |
-| [Matching orders](docs/benchmarks/market.md), 229 million from CME, Kalshi, Hyperliquid and Polymarket | **first on 75 of 75** sessions | seven other order books |
+| [Matching orders](docs/benchmarks/market.md) in memory, 229 million from CME, Kalshi, Hyperliquid and Polymarket, most of them rebuilt from public records | **first on 75 of 75** sessions | seven other order books |
 | [What a client owns](docs/benchmarks/funds.md) through their funds' funds, to the cent | **half a millisecond** | SQLite takes 5 times as long, DuckDB 30, PostgreSQL 49 |
 | [Cancelling a whole day's debts](docs/benchmarks/clearing.md), with a proof that no more could be | **9.0 times** as fast | the better of OR-tools and LEMON |
 | [One balance after a kill](docs/benchmarks/ledger.md), ten million payments on the books | **3.4 milliseconds** | SQLite 1.7 milliseconds, PostgreSQL 17 seconds, TigerBeetle 30 as a single copy |
 | [From a question to its signed receipt](docs/benchmarks/server.md), inside the server | **56 microseconds** | |
 
 <sub>The payments and the restart are the ledger alone. The full server also signs and logs
-every answer, and opens when every account is back, after about a third of a second.</sub>
+every answer, and checks its log before it opens.</sub>
 
 <p align="center">
   <a href="assets/logos/README.md"><img src="docs/bench/company.svg" alt="Raced against TigerBeetle, PostgreSQL, exchange-core, lobster, SQLite, DuckDB, OR-tools, orderbook-rs, SciPy, LEMON, Snap ML, JaxMARL-HFT, vectorbt, NautilusTrader, bt, backtrader, tidelock, unjam, gridlock, CppTrader, Liquibook, matchcore, CoralME, orderbook in Go. On data from Polymarket, Ethereum, Kalshi, AWS Open Data, Hyperliquid, XRP Ledger, SEC filings, IBM AMLworld, Hugging Face, Zenodo, BIS, Elliptic, Binance, CME futures." width="720"></a>
@@ -67,7 +67,7 @@ perpetuals, and the two are level overall. In the [public matching
 benchmark](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last) laicai gives every answer right and comes
 last of four. Among only ten accounts, unjam and tidelock release payments about 2.5 times as fast.
 On small graphs already cut down to their loops LEMON wins. SQLite reads a few thousand balances in
-10 milliseconds after a crash, and laicai takes 350. On one core SciPy is 6% faster through the funds.
+10 milliseconds after a crash, and laicai takes 350. On one core SciPy is 6% faster through the funds, and vectorbt replays a single account in 0.09 seconds where laicai takes 0.13.
 In the newest week of data our trading agents were [no better than a plain
 schedule](docs/benchmarks/gym.md#ten-ideas-from-the-literature). [These races are
 open](CONTRIBUTING.md#races-laicai-loses).
@@ -184,7 +184,7 @@ built](docs/RUNNING.md#getting-laicai). Anywhere else, clone this and run
 
 | Use | What you get | Start here |
 |---|---|---|
-| **A payment product** | a double-entry ledger with two-phase transfers that survives a loss of power, at 1.1 million real payments a second | [The ledger](crates/laicai-book) |
+| **A payment product** | a double-entry ledger with two-phase transfers, built to survive a loss of power. 1.1 million real payments a second, each batch on the disk | [The ledger](crates/laicai-book) |
 | **An exchange or prediction market** | orders whose money is set aside in the same books, so there is nothing to reconcile after a crash | [Markets](docs/running/markets.md) |
 | **AI agents in a back office** | an assistant that reads, drafts and answers, while a person approves. [24 of 24 attacks stopped](docs/THREAT_MODEL.md) | [The demo](#quick-start) |
 | **A family office or wealth manager** | every bank, fund and farm [on one page](https://zauberstern.github.io/laicai/sides.html), to the cent. 4,000 clients [ready in 5.3 seconds](docs/benchmarks/server.md#five-costs-that-grew-with-the-office) | [Your own office](docs/running/office.md) |

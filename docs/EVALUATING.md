@@ -34,7 +34,7 @@ laicai attacks
 
 **"What if the power goes out halfway through?"**
 When you ask laicai to keep its files, anything it has confirmed is already
-safe on the disk. We ran 5,000 make-believe offices with 85,964 disk failures
+safe on the disk. We ran 5,000 simulated offices with 85,964 disk failures
 between them, on version 0.2.0, and not one of the fifty rules we were
 watching broke. Run twenty of your own. It takes about a minute:
 
@@ -58,7 +58,7 @@ again from those:
 laicai recheck examples/recheck/pack.json --trust examples/recheck/trust.json
 ```
 
-## Half an hour: play the detective
+## Half an hour: check the log yourself
 
 Start a server. It keeps two files: a diary of everything it told anyone, and
 the books themselves.
@@ -96,9 +96,8 @@ laicai read-log answers.log --notary <public key>
 laicai check-journal books.journal --archive answers.log --notary <public key>
 ```
 
-Then play the villain. Change a single character in the middle of
-`answers.log` and run the first command again. You will be caught, and told
-where.
+Then change a single character in the middle of `answers.log` and run the first
+command again. It refuses the log and says where.
 
 ## The rest of the afternoon: your own work
 
@@ -107,7 +106,7 @@ where.
 | clients with money in many places | [describe your own office](running/office.md#your-own-office) | An office of 4,000 clients opens in [5.3 seconds](benchmarks/server.md#five-costs-that-grew-with-the-office). Seeing the ten companies a client owns most of, through all their funds, takes half a thousandth of a second, [5.3 times as fast as SQLite](benchmarks/funds.md). |
 | moving payments | [the ledger](../crates/laicai-book), for Rust programs | 1.1 million real payments a second, saved to disk as they go. That is [4.8 times TigerBeetle](benchmarks/ledger.md) running on its own, and 6.6 times with twice as many payments. |
 | payments stuck waiting for each other | [`laicai pay`](running/clearing.md#a-payment-day) | 400 accounts got through a whole day with [73% of the cash](benchmarks/clearing.md#a-payment-day). The catch: the average dollar waited two hours. |
-| companies that owe each other | [`laicai net`](running/clearing.md#debts-that-run-in-loops) | A owes B, B owes C, C owes A. Cancelling such circles wiped out [62% of a day's debts](benchmarks/clearing.md). Cancelling only between pairs managed 28%. |
+| companies that owe each other | [`laicai net`](running/clearing.md#debts-that-run-in-loops) | A owes B, B owes C, C owes A. Cancelling such circles cancelled [62% of a median day's payments, read as debts](benchmarks/clearing.md). Cancelling only between pairs managed 28%. |
 | running a market | [`laicai market`](running/markets.md) | Eight programs matched buyers with sellers on 75 real trading sessions. laicai was [the fastest in all 75](benchmarks/market.md). |
 | ticking off bank statements | [`laicai pair`](running/payments.md#a-statement-against-a-book-of-your-own) | When it says it is sure, it was right [at least 99.8% of the time](benchmarks/payments.md#pairing-a-statement-with-a-book), on months we made up. |
 | finding out where money came from | [`laicai trace`](running/payments.md#following-money) | It follows money through 463,957 payments in [a third of a second](benchmarks/payments.md#following-money). |

@@ -177,8 +177,9 @@ details figure img { width: 100%; height: auto; }
 .paper { container-type: inline-size; position: relative; width: min(80rem, 100%); margin: 0 auto; aspect-ratio: 1200 / 700;
   display: grid; place-items: center; background: #FBF9F4; outline: 1px solid var(--copper-light); overflow: hidden; }
 .paper > picture, .engraving { position: absolute; inset: 0; width: 100%; height: 100%; }
-.burst { position: absolute; width: 66cqw; aspect-ratio: 1; mask-image: radial-gradient(closest-side, #000 78%, transparent 92%); }
-.burst img { width: 100%; height: 100%; }
+.burst { position: absolute; inset: 2.92cqw; overflow: hidden; }
+.burst img { position: absolute; width: 66cqw; max-width: none; aspect-ratio: 1; left: calc(50% - 33cqw); top: calc(50% - 33cqw);
+  mask-image: radial-gradient(closest-side, #000 78%, transparent 92%); }
 .plate { position: relative; text-align: center; width: 43cqw; padding: 2.2cqw 3cqw 2.4cqw; background: #FBF9F4;
   border: 1px solid var(--copper-light); outline: 1px solid var(--copper-light); outline-offset: 6px; box-shadow: 0 0 0 6px #FBF9F4; }
 .mark { display: block; margin: 0 auto .2cqw; width: 8.4cqw; height: auto; }
@@ -211,7 +212,8 @@ h1 { font-size: clamp(4.5rem, 14vw, 8rem); margin: 0; letter-spacing: .02em; }
 }
 @media (max-width: 62rem) {
   .paper { width: min(38rem, 100%); aspect-ratio: 600 / 1560; }
-  .burst { width: 118cqw; }
+  .burst { inset: 5.83cqw; }
+  .burst img { width: 118cqw; left: calc(50% - 59cqw); top: calc(50% - 59cqw); }
   .plate { width: 82cqw; padding: 3.5cqw 4cqw 4.5cqw; }
   .mark { width: 22cqw; }
   .plate h1 { font-size: 21cqw; }

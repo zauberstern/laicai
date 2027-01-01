@@ -37,7 +37,7 @@
     <dl class="worth">
       <div><dt>real payments a second, each batch on the disk</dt><dd>1.06<small>M</small></dd></div>
       <div><dt>as fast as TigerBeetle, one copy of each</dt><dd>4.8<span class="x">×</span></dd></div>
-      <div><dt>from a question to its signed receipt</dt><dd>56<small>µs</small></dd></div>
+      <div><dt>from a question to its signed receipt, inside the server</dt><dd>56<small>µs</small></dd></div>
       <div><dt>tries in which a scammer’s note worked</dt><dd>0<small>/120</small></dd></div>
     </dl>
     <div class="plate">
@@ -67,10 +67,10 @@
     <li class="" data-rate="168023"><span class="who"><img src="assets/logos/sqlite.svg" alt="">SQLite</span><span class="track"><i style="width:15.86%"></i></span><output>1,586,374</output></li>
   </ol>
   <p class="clock"><button type="button" id="again">Run it in real time</button> <span id="seconds">9.4 seconds</span></p>
-  <p class="wide after">Median of ten rounds on one four-core machine, every engine driven through its own client. TigerBeetle ran as a single copy, and it is built to run as several. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md">How it was measured</a>.</p>
+  <p class="wide after">Median of ten rounds on one four-core cloud machine and its disk, every engine driven through its own client. TigerBeetle ran as a single copy, and it is built to run as several. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md">How it was measured</a>.</p>
 
   <div class="lead"><h3>Nine fields, nine specialists</h3>
-  <p>Every part of laicai with a counterpart was raced against the best open engine we found for that one job. One coin is the work the other engine does. The row is what laicai does in the same time.</p></div>
+  <p>Nine parts of laicai were each raced against the best open engine we found for that one job. One coin is the work the other engine does. The row is what laicai does in the same time.</p></div>
   <table class="nine">
     <tbody>
       <tr><td class="times">20.7×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/gym.md">Training a trading agent</a><small>JaxMARL-HFT, both without a graphics card, which it was built for</small></th><td><span class="coins" style="--n:20.7" aria-hidden="true"></span></td></tr>
@@ -78,7 +78,7 @@
       <tr><td class="times">5.3×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/funds.md">What one client owns, through every fund</a><small>SQLite. DuckDB took 30 times as long as laicai, PostgreSQL 49</small></th><td><span class="coins" style="--n:5.3" aria-hidden="true"></span></td></tr>
       <tr><td class="times">4.8×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md">Posting real payments, each batch on the disk</a><small>TigerBeetle as a single copy. With twice the payments it is 6.6</small></th><td><span class="coins" style="--n:4.8" aria-hidden="true"></span></td></tr>
       <tr><td class="times">4.1×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md">Cancelling debts that run in circles</a><small>OR-tools or LEMON, whichever was faster. On a whole day it is 9.0</small></th><td><span class="coins" style="--n:4.1" aria-hidden="true"></span></td></tr>
-      <tr><td class="times">2.9×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#the-payment-day-raced">Releasing payments that wait for each other</a><small>unjam, tidelock and gridlock, among 400 accounts</small></th><td><span class="coins" style="--n:2.9" aria-hidden="true"></span></td></tr>
+      <tr><td class="times">2.9×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#the-payment-day-raced">Releasing payments that wait for each other</a><small>unjam and tidelock, among 400 accounts. gridlock did not finish</small></th><td><span class="coins" style="--n:2.9" aria-hidden="true"></span></td></tr>
       <tr><td class="times">1.6×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced">Matching orders</a><small>CppTrader, tuned for the machine, and six more. First on 75 of 75 sessions</small></th><td><span class="coins" style="--n:1.6" aria-hidden="true"></span></td></tr>
       <tr><td class="times">1.4×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/funds.md#funds-that-hold-each-other">Looking through every American fund at once</a><small>SciPy, on its one core. laicai uses four</small></th><td><span class="coins" style="--n:1.4" aria-hidden="true"></span></td></tr>
       <tr><td class="times">1.1×</td><th scope="row"><a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced">Matching orders and settling every trade</a><small>exchange-core 0.6.0 with its experimental pipeline. Level, within the error</small></th><td><span class="coins" style="--n:1.1" aria-hidden="true"></span></td></tr>
@@ -134,7 +134,7 @@
   </div>
 
   <div class="beside"><div><h3>Back 3.4 milliseconds after a kill</h3>
-    <p>Each engine was killed with ten million payments on its books, started again and asked what one account holds. PostgreSQL and TigerBeetle finish recovering before they answer anyone. laicai looks up the account you want and fetches the rest behind it.</p><p class="aside">This is the ledger alone. The full server opens when every account is back, after about a third of a second. SQLite’s first answer is quicker than laicai’s, at 1.7 milliseconds.</p></div><figure>
+    <p>Each engine was killed with ten million payments on its books, started again and asked what one account holds. PostgreSQL and TigerBeetle finish recovering before they answer anyone. laicai looks up the account you want and fetches the rest behind it.</p><p class="aside">This is the ledger alone, which has every account back after about a third of a second. The full server also checks its log and takes longer. SQLite’s first answer is quicker than laicai’s, at 1.7 milliseconds.</p></div><figure>
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="bench/race-real-kill-still.svg">
       <img src="bench/race-real-kill.svg" width="720" height="400" alt="The wait after a kill, in real time. laicai behind a socket: one balance after 3.4 milliseconds, 2,197 of them after 0.35 seconds. SQLite: 1.7 and 10 milliseconds. PostgreSQL: 17 seconds. TigerBeetle: 30 seconds.">
@@ -142,7 +142,7 @@
   </figure></div>
 
   <div class="beside"><div><h3>An exchange that keeps its own books</h3>
-    <p>In laicai an order that waits is a reservation in the ledger, and a trade is in double entry before it is reported, so there is nothing to reconcile after a crash. On 229 million orders from CME, Kalshi, Hyperliquid and Polymarket its order book was the fastest of eight on every one of 75 sessions. Settling as well, it is level overall with exchange-core’s new pipeline, which stays 1.4 times as fast on futures.</p></div><figure>
+    <p>In laicai an order that waits is a reservation in the ledger, and a trade is in double entry before it is reported, so there is nothing to reconcile after a crash. On 229 million orders from CME, Kalshi, Hyperliquid and Polymarket its order book was the fastest of eight on every one of 75 sessions. Most orders were rebuilt from public records, and no engine wrote to the disk here. Settling as well, it is level overall with exchange-core’s new pipeline, which stays 1.4 times as fast on futures.</p></div><figure>
     <img src="bench/race-market-fresh.svg" width="720" height="480" alt="229 million orders nobody had raced, in seven kinds of market. CME futures: settled market 0.7 times, order book 1.4 times; Kalshi: settled market 0.7 times, order book 1.7 times; Hyperliquid™, perpetuals: settled market 0.7 times, order book 1.7 times; Hyperliquid™, stocks and goods: settled market 1.2 times, order book 1.9 times; Hyperliquid™, spot: settled market 5.6 times, order book 1.9 times; Hyperliquid™, outcomes: settled market 3.6 times, order book 1.8 times; Polymarket: settled market 1.4 times, order book 1.4 times.">
   </figure></div>
 </section>
@@ -310,7 +310,7 @@
   <table>
     <thead><tr><th scope="col">Use</th><th scope="col">What you get</th><th scope="col">Start here</th></tr></thead>
     <tbody>
-      <tr><td><strong>A payment product</strong>A double-entry ledger with two-phase transfers and a journal that survives a loss of power.</td><td><b>1.1 million</b> real payments a second, each batch on the disk</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The ledger</a></td></tr>
+      <tr><td><strong>A payment product</strong>A double-entry ledger with two-phase transfers and a journal built to survive a loss of power.</td><td><b>1.1 million</b> real payments a second, each batch on the disk</td><td><a href="https://github.com/zauberstern/laicai/tree/main/crates/laicai-book">The ledger</a></td></tr>
       <tr><td><strong>An exchange or prediction market</strong>Orders, trades and balances in one record.</td><td><b>75 of 75</b> sessions where it matched faster than seven rivals</td><td><a href="https://github.com/zauberstern/laicai/blob/main/docs/running/markets.md">Markets</a></td></tr>
       <tr><td><strong>AI agents in a back office</strong>They read statements, draft bookings and answer clients. A person approves every booking they propose.</td><td><b>24 of 24</b> attacks stopped, and one command repeats them</td><td><a href="#begin">The demo</a></td></tr>
       <tr><td><strong>A family office or wealth manager</strong>Banks, funds of funds, private equity and a farm on one page, exact to the cent.</td><td><b>5.3 seconds</b> to open an office of 4,000 clients</td><td><a href="sides.html">The page</a></td></tr>
@@ -327,7 +327,7 @@
   <h2 id="found" class="wide">What it found in the public record</h2>
   <table>
     <tbody>
-      <tr><td>$16.2M</td><td><a href="stories.html#blown">A forced closing on Hyperliquid, worked out again</a>The venue cut 657 traders to cover one failed coin. Under laicai’s rule 476 would have done, and by our estimate the riskiest account left was far safer.</td></tr>
+      <tr><td>$16.2M</td><td><a href="stories.html#blown">A forced closing on Hyperliquid, worked out again</a>The venue cut 657 traders on the winning side after a losing account could not pay. Under laicai’s rule 476 would have done, and by our estimate the riskiest account left was far safer.</td></tr>
       <tr><td>$43.7bn</td><td><a href="stories.html#circle">One day of digital dollars, netted</a>Read as debts, $43.7 of $56.5 billion in payments cancel out. laicai found it in two and a half seconds and proved that no more could.</td></tr>
       <tr><td>24 of 28</td><td><a href="stories.html#mirror">Quarters in which American funds own each other</a>What does either of them own? There is exactly one answer, and a second program agreed on all 199 million lines.</td></tr>
       <tr><td>41 of 41</td><td><a href="stories.html#letters">Wrong figures in letters written by AI</a>Three models wrote 72 letters to clients. laicai caught every wrong figure, with seven false alarms.</td></tr>
@@ -394,7 +394,7 @@
 laicai demo
 laicai attacks</code></pre>
   <div class="wide halves"><p>There are binaries for macOS on Apple silicon and for Linux with glibc 2.39 or newer. Anywhere else, build it from a clone with <code>cargo install --path crates/laicai</code>. Any agent that speaks MCP can connect.</p>
-  <p>New in 0.4.0: agents can try a booking on a copy of the books, an auditor can check that no answer was left out, and five security holes are closed. <a href="https://github.com/zauberstern/laicai/releases/latest">Release notes</a>.</p></div>
+  <p>New in 0.4.0: agents can try a booking on a copy of the books, an auditor can check that a history leaves out no answer the log links to, and five security holes are closed. <a href="https://github.com/zauberstern/laicai/releases/latest">Release notes</a>.</p></div>
   <div class="lead join"><h2 id="join">Contributing</h2>
   <div><p>One command checks a change within a few minutes, and a failing simulator seed replays exactly. What would help most:</p>
   <ul class="wanted">

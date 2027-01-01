@@ -37,7 +37,7 @@
     <h2>Recovery after a kill</h2>
     <p>Ten million real payments were on the books. Every engine was killed without warning, started again and asked what one account holds.</p>
     <p>laicai’s ledger answered after 3.4 milliseconds, PostgreSQL after 17 seconds and TigerBeetle after 30. Those two finish recovering before they answer anyone. laicai finds your account first and recovers the rest behind it. SQLite was the quickest, at 1.7 milliseconds.</p>
-    <p class="fine">TigerBeetle ran as a single copy, and it is made to run as several. With twice as many payments it was back in 4 seconds. This is the ledger by itself. The full server waits until every account is back, which takes a third of a second. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md#the-same-race-on-real-payments">The evidence</a></p>
+    <p class="fine">TigerBeetle ran as a single copy, and it is made to run as several. With twice as many payments it was back in 4 seconds. This is the ledger by itself. It has every account back after a third of a second, and the full server also checks its log before it opens. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md#the-same-race-on-real-payments">The evidence</a></p>
   </div>
 </section>
 
@@ -146,7 +146,7 @@
   <div>
     <h2>What we found when we attacked it</h2>
     <p>In version 0.3.0 an agent could not read an amount it was not meant to see, but it could guess one and hold the guess against its own receipts.</p>
-    <p>We found four leaks of that kind, and one question with a forty-digit number that stopped the server for everyone. All five are closed in 0.4.0. If you run 0.3.0, please update.</p>
+    <p>We found four leaks of that kind, and one question with a forty-digit number that stopped the server for everyone. All five are closed in 0.4.0. What a log written by 0.3.0 already holds can still be guessed at, and the release notes say how to start a new one.</p>
     <p class="fine">Nobody outside the project has audited laicai yet. <a href="https://github.com/zauberstern/laicai/blob/main/CHANGELOG.md">The evidence</a></p>
   </div>
 </section>

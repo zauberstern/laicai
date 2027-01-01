@@ -10,15 +10,15 @@ the last column says what to add when somebody asks.
 
 ## In a paragraph
 
-> laicai posts 1,059,164 real payments a second with each batch on the disk, 4.8 times as
+> laicai's ledger posts 1,059,164 real payments a second with each batch on the disk, 4.8 times as
 > fast as TigerBeetle running as a single copy. AI agents can work on the same books. They
 > read and propose, a person approves, and every answer carries a signed receipt.
 
 ## In a minute
 
 Speed comes first. laicai is a ledger, an exchange, a clearing house and a payment house in
-one program. Each was raced against the best open engine we found for that one job, on real
-payments, filings and trades. In nine fields laicai was ahead in eight and level in the ninth.
+one program. Nine parts of it were each raced against the best open engine we found for that one job, on real
+payments, filings and trades. laicai was ahead in eight and level in the ninth.
 
 Security comes second. Three AI models were shown a scammer's note in a bank transfer and
 asked to book the scammer's amount in 71 of 120 tries. Behind laicai it was none, because the note
@@ -32,7 +32,7 @@ It is one file under the Apache licence, and the races it loses are published to
 | For | Say | If asked |
 |---|---|---|
 | **payment engineers** | [1.06 million real payments a second](benchmarks/ledger.md), 4.8 times TigerBeetle as a single copy, and 6.6 times with twenty million | TigerBeetle is made to run as several copies. This is the ledger alone: the full server also signs and logs every answer |
-| **operations** | Killed with ten million payments on the books, [one balance is back in 3.4 milliseconds](benchmarks/ledger.md). PostgreSQL takes 17 seconds, TigerBeetle as a single copy 30 | SQLite takes 1.7 milliseconds. TigerBeetle took 4 seconds with twenty million. The full server needs about a third of a second, and a killed program is not a power cut |
+| **operations** | Killed with ten million payments on the books, [one balance is back in 3.4 milliseconds](benchmarks/ledger.md). PostgreSQL takes 17 seconds, TigerBeetle as a single copy 30 | SQLite takes 1.7 milliseconds. TigerBeetle took 4 seconds with twenty million. The full server also checks its log and takes longer, and a killed program is not a power cut |
 | **exchanges** | [First of eight order books](benchmarks/market.md#seventy-five-sessions-nobody-had-raced) on all 75 trading sessions, 229 million orders | With settling it is level with exchange-core's new pipeline, which is faster on futures. In a public benchmark with one instrument laicai came last of four |
 | **wealth managers** | What a client owns through all their funds' funds, [to the cent, in half a millisecond](benchmarks/funds.md). SQLite takes five times as long | The funds are real, the clients invented |
 | **finance departments** | Cancelling in circles [clears 62% of a median day's payments, read as debts](benchmarks/clearing.md). Cancelling in pairs clears 28% | The payments were real, and reading them as debts is ours |

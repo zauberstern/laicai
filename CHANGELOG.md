@@ -10,8 +10,8 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 laicai is an exact ledger that posts a million real payments a second, and a gateway that
 lets AI agents work on it. In 0.4.0 the server keeps answering while the disk writes, agents
-can try a booking on a copy of the books, and an auditor can check that no answer was left
-out. It also closes five security holes in 0.3.0, so please update.
+can try a booking on a copy of the books, and an auditor can check that
+a history leaves out no answer the log links to. It also closes five security holes in 0.3.0, so please update.
 
 **Speed**
 
@@ -58,8 +58,9 @@ its digest; `gh attestation verify` tells you where it was built.
   by the rules a real one goes through, and see what the client would have
   then. Nothing is proposed.
 - **`laicai history`.** It puts every answer to one
-  question into a file, with a proof that none is missing. An auditor checks it with
-  `laicai check-history` and one public key, without your log.
+  question into a file, with a proof that none the log links to is missing. An auditor checks it with
+  `laicai check-history` and one public key, without your log. That the server linked its answers honestly is what
+  `laicai verify-log` checks, on the whole log.
   `laicai read-log --flow` follows one booking from the agent's first question to the
   name of whoever approved it.
 - **Whose words shaped a proposal.** A person who approves is told which memo, which document or which
@@ -120,7 +121,7 @@ its digest; `gh attestation verify` tells you where it was built.
   that was one good day. In a [public matching
   benchmark](docs/benchmarks/market.md#the-public-benchmark-where-laicai-comes-last) laicai got every answer right and came last of four.
 
-**Come and break something**
+**How to help**
 
 There are 195 numbered promises now, and [six races we
 lose](CONTRIBUTING.md#races-laicai-loses). The
