@@ -394,7 +394,7 @@
 laicai demo
 laicai attacks</code></pre>
   <div class="wide halves"><p>There are binaries for macOS on Apple silicon and for Linux with glibc 2.39 or newer. Anywhere else, build it from a clone with <code>cargo install --path crates/laicai</code>. Any agent that speaks MCP can connect.</p>
-  <p>New in 0.4.0: agents can try a booking on a copy of the books, an auditor can check that a history leaves out no answer the log links to, and five security holes are closed. <a href="https://github.com/zauberstern/laicai/releases/latest">Release notes</a>.</p></div>
+  <p>0.4.1 mends one fault: with <code>--history</code>, a bank’s movement could be booked a second time if a person approved it. If you use that, please update. kirillspv found it and wrote the fix. New in 0.4.0: agents can try a booking on a copy of the books, an auditor can check that a history leaves out no answer the log links to, and five security holes are closed. <a href="https://github.com/zauberstern/laicai/releases/latest">Release notes</a>.</p></div>
   <div class="lead join"><h2 id="join">Contributing</h2>
   <div><p>One command checks a change within a few minutes, and a failing simulator seed replays exactly. What would help most:</p>
   <ul class="wanted">
