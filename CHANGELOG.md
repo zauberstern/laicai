@@ -8,27 +8,32 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## 0.4.0, 2026-12-31
 
-**Hire the AI. Keep the keys.**
+laicai is an exact ledger that posts a million real payments a second, and a gateway that
+lets AI agents work on it. In 0.4.0 the server keeps answering while the disk writes, agents
+can try a booking on a copy of the books, and an auditor can check that no answer was left
+out. It also closes five security holes in 0.3.0, so please update.
 
-laicai lets AI agents work on the books and keeps them away from the money. In this release
-your agent can ask "what if?" without touching anything, your auditor can check the
-books without trusting anybody, and sixteen agents at once are served about half as fast again. It also closes
-five security holes in 0.3.0, so please update.
+**Speed**
 
-**The scoreboard**
-
-| | laicai 0.4.0 | |
+| | laicai 0.4.0 | Beside it |
 |---|---|---|
-| A scammer's note to three AI models | fell for it **0 times in 120** | 71 in 120 without laicai ([try it yourself](https://zauberstern.github.io/laicai/)) |
-| [Real payments a second, safe on disk](docs/benchmarks/ledger.md) | **1,059,164** | 218,811 for TigerBeetle, running as a single copy |
+| [Real payments a second, each batch on the disk](docs/benchmarks/ledger.md) | **1,059,164** | TigerBeetle as a single copy: 218,811 |
 | The same with twenty million payments | **1,367,488** | 208,558 |
-| [One balance after a crash, the ledger by itself](docs/benchmarks/ledger.md) | **3.4 milliseconds** | PostgreSQL 17 seconds, a single TigerBeetle 30, and SQLite 1.7 milliseconds |
 | [Matching orders on 75 trading sessions](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) | **first on all 75** | seven other order books |
-| [A whole day's debts, cancelled in circles](docs/benchmarks/clearing.md) | **9.0 times as fast** | as the better of Google's OR-tools and LEMON |
-| [5,000 invented offices, 85,964 disk disasters](docs/EVALUATING.md) | **0 promises broken** | Fifty of them watched all the way, on version 0.2.0 |
+| [Cancelling a whole day's debts](docs/benchmarks/clearing.md) | **9.0 times as fast** | the better of OR-tools and LEMON |
+| [One balance after a kill, the ledger alone](docs/benchmarks/ledger.md) | **3.4 milliseconds** | SQLite 1.7 milliseconds, PostgreSQL 17 seconds, TigerBeetle as a single copy 30 |
+| [Sixteen agents at once](docs/benchmarks/server.md#040-beside-030) | **1.55 times the answers** | laicai 0.3.0 |
 
-There are [twelve true stories](https://zauberstern.github.io/laicai/stories.html) to go with it, from the day
-a coin blew up to the two funds that own each other.
+**Security**
+
+| | laicai 0.4.0 | Beside it |
+|---|---|---|
+| [A scammer's note, read by three AI models](paper/laicai.pdf) | worked in **0 of 120** tries | 71 of 120 without laicai |
+| Attacks mounted by `laicai attacks` | **24 of 24** stopped | |
+| [5,000 simulated offices with 85,964 disk faults](docs/EVALUATING.md) | **0 promises broken** | fifty promises watched, on version 0.2.0 |
+
+What laicai found in real payments, filings and trades is in [twelve
+findings](https://zauberstern.github.io/laicai/stories.html).
 
 **Get it**
 
@@ -40,39 +45,36 @@ laicai demo
 One file for macOS on Apple silicon or Linux with glibc 2.39. The script checks
 its digest; `gh attestation verify` tells you where it was built.
 
-**What is new, as eight short stories**
+**What is new**
 
-- **The keyhole.** An agent of 0.3.0 could not read a sealed amount, but it could guess one and
-  hold the guess against its own receipts. Three more ways like that, and one
-  question that stopped the server for everybody, are closed. [All five](#security-mended).
-- **"What if we sold it?"** An agent can now find out without touching anything.
-  `what_if` books a sale, a purchase or a capital call on a copy of the accounts,
-  by the rules a real one goes through, and says what the client would have
-  then. Nothing is proposed, and no person is bothered.
-- **The auditor who trusts nobody.** `laicai history` puts every answer to one
-  question into a file, with a proof that none is missing. Your auditor checks it with
-  `laicai check-history` and one public key, without your log. And
-  `laicai read-log --flow` tells one booking from the agent's first question to the
-  name of whoever approved it.
-- **Who put that idea in your head?** A person who approves is now told whose words shaped
-  a proposal: which memo, which document, which other server. A policy can
-  refuse one of them by name.
-- **The waiter who no longer watches the pan.** The server used to stand still while the disk wrote. Now it
-  answers the next guests meanwhile, and still nobody is served before
-  the record is safe. Sixteen agents at once get
+- **Answers while the disk writes.** The server used to stand still during a write. Now it
+  answers others meanwhile, and still nobody is answered before the record is safe. Sixteen agents at once get
   [about half as many answers again](docs/benchmarks/server.md#040-beside-030). If other machines have to agree, on a disk that needs 5 ms
   one client waits half as long.
-- **The lights went out.** After a power cut that left a hole in the last thing written,
-  0.3.0 refused to start. Now it knows that for what it is, drops what nobody
-  had been told yet, and opens the shop.
-- **A dollar in the right pocket.** Everybody owes somebody, and a little cash would set it moving.
-  `laicai net --cash-helps` says whom to lend to. On a day of real payments, read as debts, a dollar lent
+- **Five security holes closed.** An agent of 0.3.0 could not read a sealed amount, but it could guess one and
+  hold the guess against its own receipts. Three more ways like that, and one
+  question that stopped the server for everybody, are closed. [All five](#security-mended).
+- **`what_if`.** An agent can book a sale, a purchase or a capital call on a copy of the accounts,
+  by the rules a real one goes through, and see what the client would have
+  then. Nothing is proposed.
+- **`laicai history`.** It puts every answer to one
+  question into a file, with a proof that none is missing. An auditor checks it with
+  `laicai check-history` and one public key, without your log.
+  `laicai read-log --flow` follows one booking from the agent's first question to the
+  name of whoever approved it.
+- **Whose words shaped a proposal.** A person who approves is told which memo, which document or which
+  other server stood behind it. A policy can refuse one of them by name.
+- **Starting after a loss of power.** Where a power cut left a hole in the last thing written,
+  0.3.0 refused to start. 0.4.0 recognises it, drops what nobody
+  had been told yet, and starts.
+- **Lending and forced closings.** `laicai net --cash-helps` says whom to lend a little cash to, so that the most debt cancels.
+  On a day of real payments, read as debts, a dollar lent
   to the right people [cancelled 8 to 18](docs/benchmarks/clearing.md#a-little-cash-from-outside).
-  And when an account cannot pay at all, `laicai deleverage` works out who gives up what.
-- **The sparring partner who hits back.** The market in `laicai gym` can now answer: buy a lot, and the price moves
+  When an account cannot pay, `laicai deleverage` works out who gives up what.
+- **A market that answers in `laicai gym`.** A large order moves the price
   against you, by a rule [held against 48,277 slow orders](docs/benchmarks/gym.md#a-market-that-answers) of a real venue.
   A game can be copied in the middle to try another move. And language models can practise on
-  made-up books, where only what the signed log shows is paid.
+  made-up books, where only what the signed log shows is rewarded.
 
 **Before you update**
 
@@ -216,11 +218,11 @@ lose](CONTRIBUTING.md#races-laicai-loses). The
 
 ### The welcome
 
-- [A new front page](https://zauberstern.github.io/laicai/) where anybody can try to rob laicai, twelve
-  [true stories](https://zauberstern.github.io/laicai/stories.html), and [words and numbers](https://github.com/zauberstern/laicai/blob/main/docs/TELLING.md) for
-  whoever wants to tell others.
-- [An afternoon plan](docs/EVALUATING.md) for companies making up their minds, and
-  [an honest comparison](docs/COMPARED.md) with other projects.
+- [A new front page](https://zauberstern.github.io/laicai/), twelve
+  [findings](https://zauberstern.github.io/laicai/stories.html), and [words and figures](https://github.com/zauberstern/laicai/blob/main/docs/TELLING.md) for
+  whoever presents laicai to others.
+- [An evaluation plan](docs/EVALUATING.md) for companies, and
+  [a comparison](docs/COMPARED.md) with other projects.
 - A mistake on the site, fixed. It said that the simulator checks every promise. It checks fifty-three of the 195.
 
 ## 0.3.0, 2026-12-31

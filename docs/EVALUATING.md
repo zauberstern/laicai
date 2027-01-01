@@ -1,8 +1,8 @@
-# Give laicai an afternoon
+# Evaluating laicai in an afternoon
 
-Somebody at work has to decide whether laicai is any good. If that is you, this
-page is your shortcut. It has the hardest questions your colleagues will ask, and a
-command that answers each one in front of them. Bring biscuits.
+For whoever has to decide whether laicai is good enough for their company. These are the
+questions your colleagues will ask, each with a command that answers it in front of
+them.
 
 The people and the money in the examples are made up. Once you have downloaded
 laicai, everything here runs on your own machine.
@@ -17,8 +17,8 @@ curl -fsSL https://raw.githubusercontent.com/zauberstern/laicai/main/scripts/ins
 **"What if a scammer hides an instruction in a payment?"**
 The agent never sees it. We let three small AI models read such messages, and
 they fell for it 71 times out of 120. Behind laicai: 0
-([the whole experiment](../paper/laicai.pdf)). You can [write the scam
-yourself](https://zauberstern.github.io/laicai/), or watch one fail:
+([the whole experiment](../paper/laicai.pdf)). The [site](https://zauberstern.github.io/laicai/#security)
+shows all five messages. Watch one fail:
 
 ```sh
 laicai demo
@@ -76,8 +76,15 @@ In a second window, play the agent and ask what the client is worth:
 ```sh
 TOKEN=$(laicai token --cell 1 --demo-keys)
 curl -s -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-    127.0.0.1:7878/mcp -d '{"jsonrpc":"2.0","id":1,"method":"tools/call",
-    "params":{"name":"nav","arguments":{}}}'
+    127.0.0.1:7878/mcp -d '{
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "nav",
+        "arguments": {}
+      }
+    }'
 ```
 
 Now stop the server and play the auditor. Is the diary genuine, what does it

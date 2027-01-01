@@ -109,9 +109,9 @@ laicai deleverage winners.jsonl --cut 700 --price 1.00 --against 0.40
 
 `winners.jsonl` has one account to a line, all on the winning side:
 
-```text
-{"account":"ann","units":"1000","worth":"100.00"}
-{"account":"ben","units":"500","worth":"100.00"}
+```jsonl
+{"account": "ann", "units": "1000", "worth": "100.00"}
+{"account": "ben", "units": "500",  "worth": "100.00"}
 ```
 
 Units have up to six decimals, and `worth` is all the account has, in
@@ -126,7 +126,7 @@ that is touched. **`--even`** spreads the cut as evenly as it can without
 leaving more unpaid at the price in `--against`. The first is safe wherever the
 price goes, the second is gentler and safe only up to there.
 
-To judge what a venue did, give its cuts as `{"account":"ann","cut":"600"}`, one
+To judge what a venue did, give its cuts as `{"account": "ann", "cut": "600"}`, one
 to a line, with `--check cuts.jsonl`. The answer sets both side by side, says
 whether the venue's cuts are the rule's, and if not names one account that
 keeps too much and one that keeps too little. An account worth nothing
@@ -146,19 +146,19 @@ laicai odds --says says.jsonl --book book.jsonl --fee 2000
 Write down only what the rules of the market say, because a guess here makes a
 sure gain out of a wager:
 
-```text
-{"exactly_one":["red","green","blue"]}
-{"at_most_one":["home wins","draw","away wins"]}
-{"at_least_one":["before June","after May"]}
-{"if":"above 80000","then":"above 70000"}
+```jsonl
+{"exactly_one": ["red", "green", "blue"]}
+{"at_most_one": ["home wins", "draw", "away wins"]}
+{"at_least_one": ["before June", "after May"]}
+{"if": "above 80000", "then": "above 70000"}
 ```
 
 `book.jsonl` is what waits, the best price first, as price and units. A line
 with `at` begins another moment, so one file can hold a whole day:
 
-```text
-{"at":"12:00"}
-{"bet":"red","bids":[["0.28","10"]],"asks":[["0.30","5"],["0.32","10"]]}
+```jsonl
+{"at": "12:00"}
+{"bet": "red", "bids": [["0.28", "10"]], "asks": [["0.30", "5"], ["0.32", "10"]]}
 ```
 
 A price is a part of what the bet pays, with up to nine decimals. `--fee` is in

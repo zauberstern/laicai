@@ -53,4 +53,4 @@ in circles, and see what a client owns through layers of funds. We [raced each
 of those](BENCHMARKS.md) against the best open source rival we could find, and
 kept the races we lost on the page.
 
-Curious? [Give it an afternoon](EVALUATING.md).
+[Evaluate it in an afternoon](EVALUATING.md).
