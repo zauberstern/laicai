@@ -120,9 +120,6 @@ We would rather you heard these from us.
   first](AUDIT.md).
 - **One machine is in charge of the books.** Others can keep live copies, but if
   the first one dies, [a person has to start the next](running/keeping.md#machines-that-must-agree).
-- **There is a bug we know about.** If you use the `--history` option, an old
-  bank payment can be suggested a second time without a warning. [The
-  fix](https://github.com/zauberstern/laicai/pull/56) is waiting to go in.
 - **It is young.** Commands may still change before version 1.0. Your files
   [will stay readable](RELEASING.md#what-a-version-promises).
 - **Some things stay your job:** encrypting the connection, looking after the

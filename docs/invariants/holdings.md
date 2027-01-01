@@ -82,20 +82,19 @@ notice or a memo worded like one is not.
 proposal of it waits, and once it is booked, a second proposal of the
 same movement is refused, from the same file or from another that
 reports it again, before a restart or after. If the first was declined or
-lapsed, it may be proposed again. A proposal is known to be of a movement by
+lapsed, it may be proposed again. How long ago it was booked makes no
+difference. A proposal is known to be of a movement by
 its figures and a bank's file it cites, or that a plan took them from. If the file reports no
 such trade, the reviewer is told. One
 that names no file waits for its reviewer like any other. Two trades alike in every figure on one
-day are one movement to laicai; the second is entered by hand. **Known to
-fail** with `--history`: once the first booking has left the memory for the
-disk, a second proposal is not refused
-([#56](https://github.com/zauberstern/laicai/pull/56) mends it).
+day are one movement to laicai; the second is entered by hand.
 
-<details><summary>4 tests</summary>
+<details><summary>5 tests</summary>
 
 `sim`: `a_movement_the_bank_reports_once_is_booked_once`,
 `a_movement_is_known_by_its_figures_whatever_the_agent_says_it_read`,
-`a_movement_whose_proposal_was_declined_can_be_proposed_again` · `laicai`:
+`a_movement_whose_proposal_was_declined_can_be_proposed_again`,
+`a_movement_booked_long_ago_is_not_booked_again` · `laicai`:
 `a_days_files_are_taken_from_the_folder_and_a_restart_changes_nothing` ·
 `sim`
 

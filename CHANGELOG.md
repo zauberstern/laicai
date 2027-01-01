@@ -6,6 +6,10 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **Fixed:** a movement out of a bank's file could be booked a second time
+  once the first booking had left the server's memory for the history on the
+  disk.
+
 ## 0.4.0, 2026-12-31
 
 laicai is an exact ledger that posts a million real payments a second, and a gateway that
