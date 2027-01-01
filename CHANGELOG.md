@@ -8,9 +8,27 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## 0.4.0, 2026-12-31
 
-"The books are in order," says the agent. "Show me," says somebody who has never
-met either of you. Release 0.4.0 is for that somebody. It also closes holes in
-0.3.0 through which an agent could learn what it must not, so please update.
+**Hire the AI. Keep the keys.**
+
+laicai lets AI agents work on the books and keeps them away from the money. In this release
+your agent can ask "what if?" without touching anything, your auditor can check the
+books without trusting anybody, and sixteen agents at once are served about half as fast again. It also closes
+five security holes in 0.3.0, so please update.
+
+**The scoreboard**
+
+| | laicai 0.4.0 | |
+|---|---|---|
+| A scammer's note to three AI models | fell for it **0 times in 120** | 71 in 120 without laicai ([try it yourself](https://zauberstern.github.io/laicai/)) |
+| [Real payments a second, safe on disk](docs/benchmarks/ledger.md) | **1,059,164** | 218,811 for TigerBeetle, running as a single copy |
+| The same with twenty million payments | **1,367,488** | 208,558 |
+| [One balance after a crash, the ledger by itself](docs/benchmarks/ledger.md) | **3.4 milliseconds** | PostgreSQL 17 seconds, a single TigerBeetle 30, and SQLite 1.7 milliseconds |
+| [Matching orders on 75 trading sessions](docs/benchmarks/market.md#seventy-five-sessions-nobody-had-raced) | **first on all 75** | seven other order books |
+| [A whole day's debts, cancelled in circles](docs/benchmarks/clearing.md) | **9.0 times as fast** | as the better of Google's OR-tools and LEMON |
+| [5,000 invented offices, 85,964 disk disasters](docs/EVALUATING.md) | **0 promises broken** | Fifty of them watched all the way, on version 0.2.0 |
+
+There are [twelve true stories](https://zauberstern.github.io/laicai/stories.html) to go with it, from the day
+a coin blew up to the two funds that own each other.
 
 **Get it**
 
@@ -48,7 +66,7 @@ its digest; `gh attestation verify` tells you where it was built.
   0.3.0 refused to start. Now it knows that for what it is, drops what nobody
   had been told yet, and opens the shop.
 - **A dollar in the right pocket.** Everybody owes somebody, and a little cash would set it moving.
-  `laicai net --cash-helps` says whom to lend to. On real debts a dollar lent
+  `laicai net --cash-helps` says whom to lend to. On a day of real payments, read as debts, a dollar lent
   to the right people [cancelled 8 to 18](docs/benchmarks/clearing.md#a-little-cash-from-outside).
   And when an account cannot pay at all, `laicai deleverage` works out who gives up what.
 - **The sparring partner who hits back.** The market in `laicai gym` can now answer: buy a lot, and the price moves
@@ -192,12 +210,15 @@ lose](CONTRIBUTING.md#races-laicai-loses). The
 ### Races, run again
 
 - Orders, debts, payments, the ledger, the funds and the server were all raced again. On real payments laicai is 4.8 times as fast as a
-  single copy of TigerBeetle, which is made to run as several.
+  single copy of TigerBeetle, which is made to run as several, and 6.6 times with twenty million payments.
 - Settling trades, laicai is 1.33 times as fast as
   two days before, and level with `exchange-core`'s new pipeline over 229 million orders.
 
 ### The welcome
 
+- [A new front page](https://zauberstern.github.io/laicai/) where anybody can try to rob laicai, twelve
+  [true stories](https://zauberstern.github.io/laicai/stories.html), and [words and numbers](docs/TELLING.md) for
+  whoever wants to tell others.
 - [An afternoon plan](docs/EVALUATING.md) for companies making up their minds, and
   [an honest comparison](docs/COMPARED.md) with other projects.
 - A mistake on the site, fixed. It said that the simulator checks every promise. It checks fifty-three of the 195.

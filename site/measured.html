@@ -18,15 +18,17 @@
 
 <nav class="rooms" aria-label="Pages">
   <a href="./">laicai</a>
-  <a href="sides.html">From every side</a>
+  <a href="stories.html">True stories</a>
   <a href="measured.html" aria-current="page">Measured</a>
-  <a href="https://github.com/zauberstern/laicai">Source</a>
+  <a href="sides.html">From every side</a>
+  <a href="https://github.com/zauberstern/laicai">GitHub</a>
 </nav>
 
 <header class="slip">
-  <h1>Measured</h1>
-  <p class="narrow">These benchmarks use other people's engines and real records. laicai's look-through runs beside DuckDB, SQLite and PostgreSQL on the SEC's own filings, its ledger beside TigerBeetle on real payments, and its market beside exchange-core on real trades. The rounds it loses are printed beside the ones it wins.</p>
-  <p class="narrow">On real payments laicai beat TigerBeetle and PostgreSQL in all 171 comparisons and SQLite in 70 of 81. That counts all three ways laicai was run, two of them inside the client's own process; behind a socket alone it is 57 of 57 and 22 of 27. Each is a dot below; point at one to see what it was. The time until 2,197 accounts from all over the book are back after a kill is counted apart: laicai won 36 of those 54, and SQLite the other 18.</p>
+  <h1>Show us the numbers</h1>
+  <p class="narrow">Gladly. Other people's engines, real payments, real filings and real trades, each race on one machine, and the same answers asked of everybody wherever a question has one. The ledger alone was put through 252 comparisons against six setups of TigerBeetle, PostgreSQL and SQLite. It won 241.</p>
+  <p class="narrow">Each one is a dot below. Point at one to see what it was. All eleven that laicai did not win were against SQLite, in the first moment after a crash.</p>
+  <p class="narrow jump">Go to <a href="#ledger">payments</a>, <a href="#crash">crashes</a>, <a href="#ask">funds</a>, <a href="#market">markets</a>, <a href="#gym">trading agents</a>, <a href="#strategies">a strategy that held</a>, <a href="#crowd">the server</a>, <a href="#payday">stuck payments</a> or <a href="#tally-heading">the full table</a>.</p>
   <figure>
     <object type="image/svg+xml" data="bench/race-real-all.svg" width="720" height="338" aria-label="252 comparisons, one dot each. laicai was faster in 241, level in 3 and slower in 8. All eleven are against SQLite, and all eleven are the first balance after a kill. In the middle comparison it was 12 times as fast."></object>
   </figure>
@@ -34,24 +36,24 @@
 
 <main>
 
-<section>
+<section id="ledger">
   <div class="narrow">
-    <h2>The ledger, beside TigerBeetle</h2>
-    <p>laicai's ledger takes its shape from TigerBeetle, which makes it the closest comparison. The payments are real: ten million transfers of two dollar stablecoins on Ethereum in June 2025, between 2.2 million accounts, 8,189 at a time. Each batch is on the disk before it is acknowledged. One Rust program drives every engine through its native client.</p>
+    <h2>A million payments a second, and nobody loses a cent</h2>
+    <p>TigerBeetle is the ledger everybody measures themselves by, and laicai's takes its shape from it. So that was the one to beat. Against a single copy of it, laicai was 4.8 times as fast. The payments are real: ten million transfers of two dollar stablecoins on Ethereum in June 2025, between 2.2 million accounts, 8,189 at a time. Each batch is on the disk before it is acknowledged. One Rust program drives every engine through its native client.</p>
   </div>
   <figure>
     <img src="bench/race-real-post.svg" width="720" height="464" alt="Real payments a second, each batch on the disk. laicai 2,414 thousand; with history on disk 1,110 thousand; behind a socket 1,059 thousand; TigerBeetle 219 thousand; TigerBeetle with four clients 223 thousand; SQLite 168 thousand, with an index 44 thousand; PostgreSQL 178 thousand, with an index 86 thousand.">
   </figure>
   <div class="narrow">
-    <p>This does not make laicai the better database. It keeps one book, with one writer, and every account in memory. TigerBeetle writes a log made for replication; run as a single copy, it pays for that and gets little of it back. And the server that <code>laicai serve</code> starts also signs and logs every answer, which was not timed here.</p>
-    <p>An earlier version of this page drove the databases from Python and laicai from Rust, and left TigerBeetle out. Its ledger figures are withdrawn.</p>
+    <p>Then we doubled it. With twenty million payments laicai went up to 1,367,488 a second and TigerBeetle to 208,558, which makes it 6.6 times (5.9 to 7.0). laicai needed 1.2 GB of disk for them and TigerBeetle 36.</p>
+    <p>In fairness: TigerBeetle writes a log made for several machines, and raced alone it pays for that and gets little back. laicai has one writer and keeps every account in memory. And <code>laicai serve</code> also signs and logs every answer, which was not timed here.</p>
   </div>
 </section>
 
-<section>
+<section id="crash">
   <div class="narrow">
-    <h2>Recovery after a crash</h2>
-    <p>Kill each engine after those ten million payments, start it again and ask what one account holds. PostgreSQL needs 14 seconds and TigerBeetle 24, because they finish recovering before they answer anyone. laicai looks up the one account, does again whatever was paid to or from it since the last checkpoint, and fetches the others behind that. With settled history on disk it answers in 1.0 milliseconds. SQLite needs 1.3, too close to call.</p>
+    <h2>Killed without warning</h2>
+    <p>Kill each engine after those ten million payments, start it again and ask what one account holds. PostgreSQL needs 17 seconds and TigerBeetle 30, because they finish recovering before they answer anyone. laicai looks up the one account, does again whatever was paid to or from it since the last checkpoint, and fetches the others behind that. With settled history on disk, inside the client's own process as SQLite is, it answers in 1.3 milliseconds. SQLite needs 1.7.</p>
   </div>
   <figure>
     <picture>
@@ -60,15 +62,15 @@
     </picture>
   </figure>
   <div class="narrow">
-    <p>The picture has laicai's book behind a small server made for the race, which must start before it can answer and so needs 3.4 milliseconds. There SQLite is ahead, and also where laicai has all of its history in memory and needs 77. TigerBeetle's wait varies: with twenty million payments every account was back after 4 seconds, where laicai took 0.5 with history on disk and 6.7 without.</p>
+    <p>The picture has laicai's book behind a small server made for the race, which must start before it can answer and so needs 3.4 milliseconds. There SQLite is ahead, and it is also ahead where laicai has all of its history in memory and needs 77. TigerBeetle's wait varies: with twenty million payments every account was back after 4 seconds, where laicai took 0.5 with history on disk and 6.7 without.</p>
     <p>That is one account. For 2,197 from all over the book SQLite is first: it reads just those in 10 milliseconds, where laicai brings back all 2.2 million in 0.35 seconds, and 4.1 if it keeps nothing but its journal. SQLite without an index for an account's movements also needs half the disk space that laicai does when it keeps history there.</p>
     <p>And this is the book alone. <code>laicai serve</code> waits for every account, and with an archive it also holds its signed log to the digest the log keeps of itself, which adds about 0.2 seconds for 200,000 answers.</p>
   </div>
 </section>
 
-<section>
+<section id="ask">
   <div class="narrow">
-  <h2>The question a client asks</h2>
+  <h2>“So what do I actually own?”</h2>
   <p>In the second quarter of 2025, American funds told the SEC what they held: 12,921 funds, 2.69 million holdings, 654,440 issuers, and 18,055 places where one fund holds another. A thousand invented clients each hold between five and forty of those real funds. Each asks: which ten companies do I own most of, once you look through all of it?</p>
   <p>laicai answers the median client in 0.47&nbsp;ms. SQLite takes 5.3 times as long, DuckDB 30 times and PostgreSQL 49 times. The slowest client in a hundred waits 1.8&nbsp;ms for laicai and between 10 and 89&nbsp;ms for the others. All four give the same ten issuers and the same amounts, to the cent, for every client.</p>
   </div>
@@ -79,7 +81,7 @@
 
 <section id="market">
   <div class="narrow">
-    <h2>A market that keeps its books</h2>
+    <h2>A market that cannot lose its own books</h2>
     <p>Most exchanges keep an order book in memory and a ledger beside it, and must show after a crash that the two agree. In <code>laicai market</code> there is one record: an order that waits is a reservation in the book, and a trade is a chain of transfers the book takes whole or refuses whole. It was raced to see what that costs.</p>
     <p>Six public records of real trading, from five parties: every fill of Polymarket's <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v1">first</a> and <a href="https://huggingface.co/datasets/TimeSeventeen/Polymarket-v2">second</a> exchange on the busiest days of each month, Polymarket <a href="https://huggingface.co/datasets/ieshuaganocry/polymarket-onchain-trades">as somebody else recorded it</a>, <a href="https://huggingface.co/datasets/TrevorJS/kalshi-trades">Kalshi</a> since 2021, <a href="https://huggingface.co/datasets/Hydromancer/hyperliquid-reservoir">Hyperliquid's fills</a> on eleven venues, and every order and cancellation <a href="https://doi.org/10.5281/zenodo.18184441">sent to Hyperliquid</a> for three coins on two mornings. 268 days and sessions, 424 million orders, and every engine that finished a day gave the same trades, wallet for wallet.</p>
   </div>
@@ -102,7 +104,7 @@
 
 <section class="lost">
   <div class="narrow">
-    <h2>Where the market loses</h2>
+    <h2>Where exchange-core beats us</h2>
     <p>Where a few instruments make the day. exchange-core 0.6.0 with its new pipeline settles futures, Kalshi's order books and Hyperliquid's perpetuals 1.4 times as fast. On futures it was 1.8 times, before laicai matched on one thread and booked on another. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#futures-raced-again">Three races on futures</a>.</p>
     <p>On one thread. exchange-core 0.5.3 is a pipeline over several, whatever you ask of it, and laicai with a single thread does between 58% and 94% of its work over the six records. It takes four threads on the same four cores to be ahead.</p>
     <p>It also needs more memory on a large day, because it keeps the whole history where exchange-core keeps balances: 4.0 GiB for a day of 10.7 million orders, against 1.9 to 4.3 from round to round, or 1.7 when exchange-core is configured for latency (from an earlier race of that day). And a Java engine starts cold, which flatters laicai on small days. On the days of 100,000 orders or more alone, the lead over the six is 1.5 to 2.0 times.</p>
@@ -112,7 +114,7 @@
 
 <section id="gym">
   <div class="narrow">
-    <h2>A training ground for agents</h2>
+    <h2>A gym for trading agents</h2>
     <p><code>laicai gym</code> puts agents among the orders of a recorded day. Their orders wait their turn in the same order book, they pay the venue's fee, and their score is the money in their accounts once everything is closed. On four cores and no graphics card, one market maker trains at 21,821 steps a second. On JaxMARL-HFT, with the same markets, inputs, network and settings, it trains at 1,063. That makes laicai 20.7 times as fast (19.7 to 21.6, over ten rounds). JaxMARL-HFT is built for graphics cards. We have not raced it on one, and expect to lose there.</p>
     <p>Then twenty days that no agent had seen, opened once. Agents trained to buy or sell 1,000 shares in two minutes did it $7.96 a game cheaper than leaving it all to the last second (5.18 to 11.13), averaged over ten networks and with fees paid.</p>
   </div>
@@ -120,29 +122,32 @@
 
 <section class="lost">
   <div class="narrow">
-    <h2>What the agents learned late, or not at all</h2>
+    <h2>School report: must try harder</h2>
     <p>A plain schedule, a tenth every twelve seconds, is still $3.70 a game better than the agents trained from nothing (1.70 to 6.06). An agent that starts as the schedule, and leaves it only where a replay of the very same game says that pays, does not beat it either: $0.78 a game behind (2.20 behind to 0.63 ahead), on the same twenty days opened a second time. On thirty days of late 2026 such agents were a dollar ahead, and five that were asked four rounds over were $3.10 a game ahead of the schedule (1.70 to 4.57), on 27 of the days, and $2.99 ahead of doing nothing, which did as well as the schedule there. But in the newest week, 21 to 28 December, they were only level, and nobody knows yet why. And nobody made money by making a market: seven networks of ten learned not to quote at all, and the three that did quote lost about $20 a game. The recorded orders do not react to an agent, so even a good score here would not promise one on a live market.</p>
   </div>
 </section>
 
 <section class="lost" id="lag">
   <div class="narrow">
-    <h2>A window that closed</h2>
+    <h2>The door that shut in December</h2>
     <p>When Bitcoin moves on Binance, Polymarket's five-minute markets need a moment to follow. <code>laicai lag</code> sent an order into 42 recorded days for every sharp move, on a test written down before any result was seen. On the 27 days recorded between 17 October and 13 December 2026 the orders were 5.1 cents a share ahead after fees half a minute later (3.8 to 6.5), and 26 of the days were up. From 14 December no gain can be shown. Since the 18th the quotes answer in 39 ms, the venue holds an order for 100, and the same orders are 0.3 cents behind (0.7 behind to 0.2 ahead).</p>
     <p>A cleverer rule, fitted on the days up to 8 November and run on December once, lost money on each of the last eleven days. This is a replay: no order was sent, and the recorded quotes do not react. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught">The test and its limits</a>.</p>
     <img src="bench/lag-window.svg" width="720" height="430" alt="A window that closed. Until 13 December the quotes answered a move of Bitcoin after a median of 272 ms and an order sent at each move was 5.1 cents a share ahead after fees. Since 18 December they answer after 39 ms and the same order is 0.3 cents behind.">
-    <p>What else might pay there now was tried on the nine days after the change: 21 ways of resting orders, also with nobody ahead in the queue and with the maker's rebate, 20 ways of buying the favourite, and selling longshots. None was ahead. Everybody's taker trades together were behind after the fee in nearly every price and minute, and makers together kept little more than their rebate. On those days the fee was the one steady winner.</p>
+    <details>
+    <summary>And everything else we tried there</summary>
+    <p>What else might pay there now was tried on the nine days after the change: 21 ways of resting orders, also with nobody ahead in the queue and with the maker's rebate, 20 ways of buying the favourite, and selling longshots. A few small rows were ahead, and none that we would believe. Everybody's taker trades together were behind after the fee in nearly every price and minute, and makers together kept little more than their rebate. On those days the fee was the one steady winner.</p>
     <p>Then every market Polymarket has decided: 395 million trades from April to September 2026 to explore, five rules frozen and pushed, and October and November to judge them once. Whoever bought at the price shown, at any price from 1 to 99 cents, was within a cent and a half a share of even. The five rules made 0.9 to 2.3 cents a share where they were chosen, and where they were not, none can be told from luck. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/strategies.md#and-on-every-other-market">The test and its limits</a>.</p>
     <img src="bench/odds-fair.svg" width="720" height="580" alt="Prices that are fair. At every price from 1 to 99 cents, people who bought at the price shown were within a cent and a half a share of even. Five rules chosen on those months made 0.9 to 2.3 cents a share there, and on October and November none can be told from nothing.">
     <p>Last, agents were trained on those days in <code>laicai gym</code>, which can now show them Binance's price beside the order book. The test was written down before any network existed. On four days of the old engine that no agent had seen, networks first taught the fixed rule made $1.08 a game of 20 shares where the rule made $0.59 (0.18 to 0.80 more). On the engine that runs now both kinds lost on all six days, and the best networks had all but stopped trading. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/strategies.md#agents-trained-on-it">The test and its limits</a>.</p>
     <img src="bench/gym-lag.svg" width="720" height="424" alt="Agents in a slow market. old engine, the rule: +0.59; old engine, PPO from nothing, 4 networks: -0.63; old engine, PPO taught the rule, 4 networks: +1.08; new engine, the rule: -0.09; new engine, PPO from nothing, 4 networks: -0.16; new engine, PPO taught the rule, 4 networks: -0.34.">
+    </details>
   </div>
 </section>
 
 <section id="strategies">
   <div class="narrow">
-    <h2>A strategy that held</h2>
-    <p>Follow the buyers: each week, of the fifty most traded coins, own the ten that buyers were taking most and be short the ten they took least. It is one of 26 rules that were pushed with their costs before the years 2023 to 2026 were read. It made 99% a year after costs, not compounded, and allowing for all 26 tries, luck does as well 2.4% of the time. It fell by 38 to 59% on the way, and five coins gave more than half of the gain.</p>
+    <h2>We tried 26 strategies. One held.</h2>
+    <p>Follow the buyers: each week, of the fifty most traded coins, own the ten that buyers were taking most and be short the ten they took least. It is one of 26 rules that were pushed with their costs before the years 2023 to 2026 were read. One more passed, and was set aside because its account went under on three weekdays of seven. It made 99% a year after costs, not compounded, and allowing for all 26 tries, luck does as well 2.4% of the time. It fell by 38 to 59% on the way, and five coins gave more than half of the gain.</p>
     <img src="bench/strategies-story.svg" width="720" height="716" alt="Ten thousand dollars that followed the buyers. Prices came from Binance through a record on Hugging Face. Every Sunday the strategy owned the ten coins bought hardest and bet against the ten bought least. laicai kept the account. 10,000 dollars became 219,113; the same money kept in Bitcoin became 29,741, and coins drawn by lot left 5,963 in the middle case. It fell by 46% on the way. Four other programs, NautilusTrader, vectorbt, bt and backtrader, came to between 219,002 and 219,114.">
     <p>Of 7,000 accounts that drew their coins by lot, 4 ended as rich, nearly all on the worst weekday. Most of the gain came in the last two years.</p>
     <img src="bench/strategies-winner.svg" width="720" height="412" alt="Follow the buyers. Every week, own the ten coins buyers were taking most and be short the ten they took least, 2023 to 2026. A dollar became 13 to 62 dollars, on whichever weekday it traded. Of 7,000 accounts that drew their coins by lot, 4 ended with as much.">
@@ -154,17 +159,17 @@
   </div>
 </section>
 
-<section>
+<section id="crowd">
   <div class="narrow">
-    <h2>A crowd at the door</h2>
+    <h2>Five hundred connections from one rude guest</h2>
     <p>What does one agent cost the others? One agent asked questions while another held 500 connections. Its median answer took 306 ms before the agents took turns at the books, and takes 1.7 ms now. Beside 60 strangers who each send a megabyte, the server's memory peaked at 14 MB, where it was 3,014.</p>
-    <p>With 256 connections, on four cores that the callers share, the server gave 18,819 signed answers a second. Before the books went on answering while the disk syncs, and hashed once for all that share a signature, it gave 16,280 on the same machine. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/server.md#while-the-disk-syncs">Every row</a></p>
+    <p>With 256 connections, on four cores that the callers share, the server gave 18,819 signed answers a second. (That was the build of that day. Version 0.4.0, which also salts its log, gave 16,934 on another.) Before the books went on answering while the disk syncs, and hashed once for all that share a signature, it gave 16,280 on the same machine. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/server.md#while-the-disk-syncs">Every row</a></p>
   </div>
 </section>
 
-<section>
+<section id="payday">
   <div class="narrow">
-    <h2>A payment day</h2>
+    <h2>Everybody is waiting for everybody</h2>
     <p>A waits for B, who waits for C, who waits for A. laicai's payment house settles all three in one instant and proves that nothing still waiting could have gone too. On twenty days of real payments among a day's 400 largest accounts, everything settled with 73% of the money it takes when nobody waits, in the middle of the days. With that money and payments made one by one, 32% of the value never settled.</p>
     <p>The price is time. With the least money the average dollar waits two hours, and with halfway between the least and the most, 39 minutes. These are not a bank's payments. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#a-payment-day">Every level</a></p>
     <p>Three open programs do the same: tidelock, unjam and gridlock. On those days, one payment after another, every program that finished gave the same answer. Among 400 accounts laicai was 2.9 times as fast as the fastest of them (1.3 to 5.0), and among 100 it was 1.7 times (0.7 to 2.4). Among ten it lost all twenty days, and took more than twice as long. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#the-payment-day-raced">The race</a></p>

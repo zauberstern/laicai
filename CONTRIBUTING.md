@@ -1,7 +1,8 @@
 # Contributing
 
-Thank you for being here. laicai guards other people's money, so the bar
-is high, but the path is short.
+Thank you for being here. laicai lets AI agents work on the books and keeps them away
+from the money. It won [eight of nine races](docs/BENCHMARKS.md) against the specialists, and there are six more we badly want to win. It guards other people's money, so the bar is high, but the path is short, and
+the best bits are not all taken.
 
 ## Where to start
 

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>laicai: twelve true stories</title>
+<meta name="description" content="Twelve things that happened when laicai was pointed at the strangest days in the public records of money, each with the figures and what they do not prove.">
+<meta property="og:title" content="laicai: twelve true stories">
+<meta property="og:description" content="A coin that blew up, debts that go round in circles, funds that own each other, and a door that closed.">
+<meta property="og:image" content="https://zauberstern.github.io/laicai/assets/brand/social.png">
+<link rel="icon" href="assets/brand/favicon-64.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="stories">
+
+<nav class="rooms" aria-label="Pages">
+  <a href="./">laicai</a>
+  <a href="stories.html" aria-current="page">True stories</a>
+  <a href="measured.html">Measured</a>
+  <a href="sides.html">From every side</a>
+  <a href="https://github.com/zauberstern/laicai">GitHub</a>
+</nav>
+
+<header class="arrival narrow">
+  <h1>Things that really happened</h1>
+  <p>Money does strange things when nobody is looking. We pointed laicai at the public records of it, and at a few small AIs, and wrote down what came out. All twelve are true. Each says what it does not prove, because that is the part people usually leave out.</p>
+</header>
+
+<main>
+
+<section class="story" id="blown">
+  <p class="what"><b>$16.2 million</b> of winning bets shut by force, 2 April 2026</p>
+  <div>
+    <h2>The day a coin blew up</h2>
+    <p>On Hyperliquid, traders bet on a coin called XPL with borrowed money. When a loser cannot pay and nobody takes the bet over, the venue has to close it against the people on the winning side. That day it cut 657 of them.</p>
+    <p>We gave <code>laicai deleverage</code> the same accounts and the same amount to cut. Its rule starts with whoever has borrowed most for their size. It needed 476 people, and the riskiest account left at the end held a bet of 0.11 times its worth, where the venue left one at 1.05. In the crude oil cut of 1 March the venue left somebody at 185 times. laicai’s rule left nobody above 3.93.</p>
+    <p class="fine">Two rules compared on one estimate, and no audit of the venue, which knew things the public record does not. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/market.md#when-an-account-could-not-pay">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="circle">
+  <p class="what"><b>$43.7 billion</b> of $56.5 billion, crossed out</p>
+  <div>
+    <h2>Everybody owed everybody</h2>
+    <p>Anna owes Ben, Ben owes Clara, Clara owes Anna. Cross out the smallest debt in the ring all the way round, and everybody owes less though nobody has paid. Now do it with 260,997 accounts.</p>
+    <p>We took the fullest of twenty days of digital dollars on Ethereum, 8 October 2025, and read every payment as a debt. <code>laicai net</code> found the circles in two and a half seconds, booked the lot in ten and proved that not one cent more could go. On a typical day circles wipe out 62%. Settling up only between pairs manages 28%.</p>
+    <p class="fine">Those payments were never really debts, so nobody was let off anything. It shows what the shape of real payments allows. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#debts-around-loops">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="banks">
+  <p class="what"><b>202</b> payments to settle 2,359 debts</p>
+  <div>
+    <h2>Tidying up the world’s banks</h2>
+    <p>The Bank for International Settlements publishes what the banks of each country are owed by every other: 211 countries, $42.8 trillion. We read them as debts that could be crossed out, and let laicai at it.</p>
+    <p>Circles took 57% of it away. That left 2,359 debts open. They could be settled in 202 payments, and nobody on earth could do it in fewer than 192. It took less time than a blink.</p>
+    <p class="fine">These are totals for whole countries, so no two banks could actually do this. A clearing house for real companies could. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#what-is-left-after-a-clearing">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="mirror">
+  <p class="what"><b>2 funds</b> each owning a piece of the other</p>
+  <div>
+    <h2>The funds that own each other</h2>
+    <p>Fund A owns some of fund B. Fund B owns some of fund A. So what does A really own? Follow the trail and you go round for ever. It sounds like a riddle, and it is in the official filings of American funds in 24 of the last 28 quarters.</p>
+    <p>We used to say that there was no answer. We were wrong: there is exactly one, and laicai finds it, for all 12,921 funds that filed in a quarter, in 0.13 seconds. A second program that shares no code with it worked out all 199,120,188 lines again. Not one was different.</p>
+    <p class="fine">laicai rounds to a billionth, and both programs round alike. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/funds.md#funds-that-hold-each-other">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="letters">
+  <p class="what"><b>41</b> wrong numbers, all caught</p>
+  <div>
+    <h2>Dear client, your money is somewhere around here</h2>
+    <p>Three small AI models wrote 72 letters to imaginary clients about their wealth. They were given the right figures. The letters were warm, fluent and wrong in 41 places.</p>
+    <p>laicai reads the letter before the client does and holds every figure to what it told the agent. “4,6 Mio. Euro” and “4.6 million” are the same to it. It found all 41, and grumbled about 7 that were fine.</p>
+    <p class="fine">We tuned it on these same letters, so expect a little less on yours. <a href="https://github.com/zauberstern/laicai/blob/main/docs/decisions/0056-a-letter-may-round.md">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="bluffer">
+  <p class="what"><b>12 of 12</b> right, where it had been 0</p>
+  <div>
+    <h2>The little AI that stopped bluffing</h2>
+    <p>Ask a very small AI model what a client is worth and it says 1234.56. It has not looked. It just likes the number.</p>
+    <p>We let it practise at a made-up desk that comes with laicai’s gym, where only what the signed log shows is rewarded, so charm gets you nowhere. Three and a half hours later, on four ordinary processor cores, it looked the figure up every time.</p>
+    <p class="fine">One model, trained once. It still gets cash wrong, and it now says yes to every question about a trade. Nobody is perfect. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/gym.md#ten-ideas-from-the-literature">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="plug">
+  <p class="what"><b>3.4 ms</b> from killed to answering</p>
+  <div>
+    <h2>The night of the long restart</h2>
+    <p>Ten million real payments on the books. Kill the program without warning. Start it again. How much is in this account?</p>
+    <p>laicai’s ledger: 3.4 milliseconds. PostgreSQL: 17 seconds. TigerBeetle: 30 seconds. They tidy the whole house before opening the door. laicai finds your account first and tidies behind it. SQLite, bless it, took 1.7 milliseconds.</p>
+    <p class="fine">TigerBeetle ran as a single copy, and it is made to run as a team. With twice as many payments it was back in 4 seconds. This is the ledger by itself. The full server waits until every account is back, which takes a third of a second. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md#the-same-race-on-real-payments">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="neighbour">
+  <p class="what"><b>306 → 1.7 ms</b> waiting beside a noisy neighbour</p>
+  <div>
+    <h2>The guest who ordered five hundred coffees</h2>
+    <p>One agent opens 500 connections and asks everything at once. In the old laicai, the polite agent next to it waited 306 milliseconds for each answer. Now they take turns, and it waits 1.7.</p>
+    <p>Then sixty strangers arrive, each shouting a megabyte through the letterbox. The server used to swell to 3 gigabytes listening to them. Now it stays at 14 megabytes and turns them away unread.</p>
+    <p class="fine">Against our own earlier version, on one machine that played server and crowd at once. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/server.md#a-crowd-at-the-door">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="patience">
+  <p class="what"><b>73%</b> of the money, and everybody is paid</p>
+  <div>
+    <h2>The party where everyone waits for everyone</h2>
+    <p>You will pay me once Clara has paid you. Clara will pay once I have paid her. With enough people this stops a whole room.</p>
+    <p><code>laicai pay</code> spots when a group can all pay in the same instant, and lets them go together. Among the 400 busiest accounts of a day, everything settled with 73% of the cash. With the same cash and payments made one by one, a third of the value never moved at all.</p>
+    <p class="fine">The price is patience: the average dollar waited two hours. The middle of twenty real days. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/clearing.md#a-payment-day">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="door">
+  <p class="what"><b>5.1 cents</b> a share, and then nothing</p>
+  <div>
+    <h2>The door that shut in December</h2>
+    <p>When Bitcoin jumped, one prediction market took a quarter of a second to notice. We replayed every jump on 27 recorded days, with every fee. An order sent at once was five cents a share ahead, on 26 of the 27.</p>
+    <p>By 18 December the market noticed in 39 milliseconds, and the same order no longer gained anything. We went looking for another door. 21 ways of waiting, 20 ways of backing the favourite: nothing we would believe. We would rather tell you than sell you a course.</p>
+    <p class="fine">A replay. No order was ever sent, and why the door shut is not shown. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/strategies.md#a-slow-market-and-whether-it-can-be-caught">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="pennies">
+  <p class="what"><b>$995</b> of free money in two months</p>
+  <div>
+    <h2>The great arbitrage hunt</h2>
+    <p>If three teams are playing, the prices of “A wins”, “B wins” and “C wins” ought to add up to about one. When they do not, there is money lying around. We sent <code>laicai odds</code> through 3.5 million order books to pick it up.</p>
+    <p>It found 564 contradictions and proved for each that you could not lose. All of them together came to $995. So: the machine works, the market works, and keep your day job.</p>
+    <p class="fine">Before fees, and nobody can say that you would have been quick enough. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/strategies.md#bets-that-belong-together">The evidence</a></p>
+  </div>
+</section>
+
+<section class="story" id="burglars">
+  <p class="what"><b>5 holes</b> found by us, closed in 0.4.0</p>
+  <div>
+    <h2>We broke into our own house</h2>
+    <p>In version 0.3.0 an agent could not read a secret amount. But it could guess one, and hold the guess against its own receipts to see if it was right. Clever. Also ours to fix.</p>
+    <p>We found four leaks like that, and one question with a forty-digit number that stopped the server for everyone. All five are shut in 0.4.0. If you run 0.3.0, please update.</p>
+    <p class="fine">We looked hard. Nobody outside the project has audited laicai yet, and we would love it to be you. <a href="https://github.com/zauberstern/laicai/blob/main/CHANGELOG.md">The evidence</a></p>
+  </div>
+</section>
+
+<section class="narrow next">
+  <p>Want one of your own? <a href="./#begin">Two lines and you are in</a>.</p>
+</section>
+
+</main>
+
+<footer>
+  <img src="assets/brand/mark-256.png" width="40" height="40" alt="">
+  <p>© 2026 Kartik (<a href="https://github.com/zauberstern">zauberstern</a>). Licensed under the <a href="https://github.com/zauberstern/laicai/blob/main/LICENSE">Apache License 2.0</a>. Data: SEC Form N-PORT (public domain); trades from Polymarket-v1 and Polymarket-v2 by TimeSeventeen (CC BY-NC 4.0); "An Open Book" by Albers, Cucuringu, Howison and Shestopaloff, hyperliquid-reservoir by Hydromancer, kalshi-trades by TrevorJS and polymarket-onchain-trades by ieshuaganocry (each CC BY 4.0); order book changes from openmarket-btc-polymarket by gregyoung14 (Apache 2.0). None of them reproduced here.</p>
+</footer>
+
+</body>
+</html>
