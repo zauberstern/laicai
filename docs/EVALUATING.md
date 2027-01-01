@@ -34,8 +34,8 @@ laicai attacks
 
 **"What if the power goes out halfway through?"**
 When you ask laicai to keep its files, anything it has confirmed is already
-safe on the disk. We ran 5,000 simulated offices with 85,964 disk failures
-between them, on version 0.2.0, and not one of the fifty rules we were
+safe on the disk. We ran 5,000 simulated offices with 86,261 disk failures
+between them, on version 0.4.0, and not one of the 53 rules we were
 watching broke. Run twenty of your own. It takes about a minute:
 
 ```sh

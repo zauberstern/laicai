@@ -261,7 +261,7 @@ with the tests that hold it.
 - **Simulation.** The gateway, its records and a payment house run from a
   seed, with invented claims, poisoned memos, careless reviewers and a disk that
   tears. Fifty-three of the promises are checked throughout every run. Over
-  5,000 simulated offices, 6,165,787 calls and 85,964 disk faults, none of the fifty watched then was broken (version 0.2.0).
+  5,000 simulated offices, 6,777,056 calls and 86,261 disk faults, none was broken.
   Take out one accounting rule and the simulation fails within the first few.
 - **Attacks.** `laicai attacks` mounts twenty-four and prints what stopped each.
 - **Proofs.** A solver shows that the ledger's arithmetic never creates money or

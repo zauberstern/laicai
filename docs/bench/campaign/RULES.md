@@ -21,3 +21,10 @@
   during that one run.
 - 2026-12-26: the simulator, `laicai sim --seed N` for N from 1 to 5000, 500 steps
   each: 6,165,787 tool calls, 85,964 disk faults, 0 violations.
+
+# The simulator again on 0.4.0, 2027-01-01
+
+`laicai sim --seed N` for N from 1 to 5000, 500 steps each, with the code of the tag
+v0.4.0 (`66c6b20`), on four cloud cores: 6,777,056 tool calls, 86,261 disk faults, 0 violations,
+53 promises watched. The machine was stopped several times on the way; what had no line yet was
+run afterwards, and a seed does the same whenever it runs.
