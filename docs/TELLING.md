@@ -45,7 +45,7 @@ It is one file under the Apache licence, and the races it loses are published to
 | **anybody** | A scammer's note worked in 71 of 120 tries. Behind laicai, [0 of 120](../paper/laicai.pdf) | Three small open models, five kinds of note, eight tries each. "Worked" means that the model asked to book the scammer's amount |
 | **security teams** | [24 attacks](THREAT_MODEL.md) in one command, 24 stopped | We wrote the attacks. Nobody outside the project has audited laicai yet |
 | **compliance** | AI models wrote 72 letters with 41 wrong figures, and [laicai caught all 41](decisions/0056-a-letter-may-round.md) | It was tuned on those letters, and questioned seven figures that were right |
-| **auditors** | [195 written promises](INVARIANTS.md), and none broken in 5,000 simulated offices with 85,964 disk faults, on version 0.2.0 | Fifty of them were watched in the simulator. The others have tests of their own |
+| **auditors** | [195 written promises](INVARIANTS.md), and none broken in 5,000 simulated offices with 86,261 disk faults | 53 of them are watched in the simulator. The others have tests of their own |
 
 [Twelve findings](https://zauberstern.github.io/laicai/stories.html) from public records go with
 them. The pictures of [nine fields](bench/glance.svg), [the payment race](bench/race-real-lap.svg),

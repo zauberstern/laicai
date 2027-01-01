@@ -30,7 +30,7 @@ a history leaves out no answer the log links to. It also closes five security ho
 |---|---|---|
 | [A scammer's note, read by three AI models](paper/laicai.pdf) | worked in **0 of 120** tries | 71 of 120 without laicai |
 | Attacks mounted by `laicai attacks` | **24 of 24** stopped | |
-| [5,000 simulated offices with 85,964 disk faults](docs/EVALUATING.md) | **0 promises broken** | fifty promises watched, on version 0.2.0 |
+| [5,000 simulated offices with 86,261 disk faults](docs/EVALUATING.md) | **0 promises broken** | 53 of the 195 promises watched |
 
 What laicai found in real payments, filings and trades is in [twelve
 findings](https://zauberstern.github.io/laicai/stories.html).
