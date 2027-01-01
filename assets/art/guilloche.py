@@ -76,8 +76,8 @@ def along(x0, y0, x1, y1, height, lines, period, inset=0.0):
     return out
 
 
-def certificate(width, height, edge=21, corner=146):
-    """The plate behind the name: a woven border all the way round, and a medallion in each corner for a figure."""
+def certificate(width, height, edge=21):
+    """The plate behind the name: a woven border all the way round, and room inside it for the figures."""
     body = []
     for x0, y0, x1, y1 in (
         (edge, edge, width - edge, edge), (edge, height - edge, width - edge, height - edge),
@@ -88,12 +88,6 @@ def certificate(width, height, edge=21, corner=146):
             body.append(f'<path d="{d}" stroke="{(COPPER, LIGHT)[i % 2]}" stroke-width="0.8" opacity="0.85"/>')
     for inset in (edge - 14, edge + 14):
         body.append(f'<path d="M{inset} {inset}H{width - inset}V{height - inset}H{inset}Z" stroke="{COPPER}" stroke-width="0.9"/>')
-    for cx in (corner, width - corner):
-        for cy in (corner, height - corner):
-            for radius, depth, lobes, wave, colour, count in ((90, 15, 36, 12, COPPER, 8), (69, 7, 24, 8, UMBER, 6)):
-                for k in range(count):
-                    d = ring(cx, cy, radius, depth, lobes, wave, 2 * math.pi * k / count, steps=540)
-                    body.append(f'<path d="{d}" stroke="{colour}" stroke-width="0.6" opacity="0.75"/>')
     return "".join(body)
 
 
@@ -156,7 +150,7 @@ def main():
     (HERE / "coin.svg").write_text(svg(400, 400, coin(400)))
 
     (HERE / "certificate.svg").write_text(svg(1200, 700, certificate(1200, 700)))
-    (HERE / "certificate-tall.svg").write_text(svg(600, 1560, certificate(600, 1560)))
+    (HERE / "certificate-tall.svg").write_text(svg(600, 1340, certificate(600, 1340)))
     (HERE / "cash.svg").write_text(svg(24, 24, cash()))
     (HERE / "ribbon.svg").write_text(svg(240, 32, ribbon(240, 32, 6, 6, (COPPER, UMBER))))
     (HERE / "ribbon-stone.svg").write_text(svg(240, 32, ribbon(240, 32, 6, 6, ("#8D8A84", "#B9B4AA"))))
