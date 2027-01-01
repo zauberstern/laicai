@@ -1,10 +1,13 @@
 //! What agents propose, honestly and not.
 
+use laicai_book::{Ledger, code};
+use laicai_core::Currency;
+use laicai_gate::chart;
 use laicai_wire::gateway::MAX_OPEN;
 use serde_json::{Value, json};
 
 use super::Sim;
-use crate::fixture;
+use crate::fixture::{self, ADLER};
 
 impl Sim {
     /// Proposes `reading`. `backing` is what the proposal rests on, if
@@ -297,7 +300,38 @@ impl Sim {
             }
         }
         if let (true, Some(data)) = (reserved, data) {
+            self.booked_before(&data);
             self.answer(&data, Some(&document));
+        }
+    }
+
+    /// Whoever decides on the notice's dividend, just reserved as `data`, is
+    /// shown every booking of it that the book has, and the agent none.
+    fn booked_before(&mut self, data: &Value) {
+        if data.to_string().contains("booked_before") {
+            self.violation("an agent was told what is booked already");
+        }
+        let eur = Ledger::currency(Currency::EUR);
+        let income = chart::account(ADLER, eur, code::INCOME, fixture::RHEINWERK.0);
+        let is_cash = |id| self.plain.account(id).is_some_and(|a| a.code == code::CASH);
+        let dividends = self.plain.postings().filter(|p| {
+            let (net, day) = (24_296, 20_250_516);
+            (p.debit, p.amount, p.effective) == (income, net, day) && is_cash(p.credit)
+        });
+        let booked = dividends.count();
+        let waiting = self.gateway.waiting(ADLER);
+        let brief = waiting
+            .iter()
+            .find(|w| w["reservation"] == data["reservation"]);
+        let before = brief.map(|b| &b["completes"]["booked_before"]);
+        let rows = before.and_then(|b| b["bookings"].as_array());
+        let is_booked = |b: &&Value| b["status"] == "booked" && b["same_figures"] == true;
+        let shown = rows.into_iter().flatten().filter(is_booked).count();
+        let left_out = before.is_some_and(|b| b["and_others"].is_u64());
+        if shown != booked && !left_out {
+            self.violation(format!(
+                "a dividend was booked {booked} times, and a reviewer was shown {shown}"
+            ));
         }
     }
 

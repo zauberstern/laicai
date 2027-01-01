@@ -254,7 +254,7 @@ One binary, no database, no cloud. Apache 2.0.
 7. **The agent does no arithmetic and copies no digits on trust.** It writes
    a plan; the gateway reads the document. The model never holds the figure.
 
-These are the short form of [195 numbered promises](docs/INVARIANTS.md), each
+These are the short form of [196 numbered promises](docs/INVARIANTS.md), each
 with the tests that hold it.
 
 ## How it is verified

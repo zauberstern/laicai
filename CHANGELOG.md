@@ -6,6 +6,22 @@ follow [semantic versioning](https://semver.org) once we reach 1.0.
 
 ## Unreleased
 
+- **Added:** a dividend notice in French is read, if its date is written `15.05.2026` or
+  `2026-05-15`. One that says `15/05/2026` is still left for a person to enter
+  ([#99](https://github.com/zauberstern/laicai/issues/99)). By
+  [@rajumuke-dev](https://github.com/rajumuke-dev) in
+  [#48](https://github.com/zauberstern/laicai/pull/48).
+- **A reviewer is told what is booked already.** A dividend, a fee or a trade that looks
+  like one the books have, or that waits as well, is shown beside it: made from the same document,
+  or with the same day and the same cash. A line on the bank's statement counts too.
+  It stands under `completes.booked_before`. The agent is told nothing. Designed and mostly built by
+  [@kirillspv](https://github.com/kirillspv) in
+  [#56](https://github.com/zauberstern/laicai/pull/56).
+  ([0085](docs/decisions/0085-what-is-booked-already-is-shown.md))
+- **Changed:** approving such a booking without listing the queue first is refused,
+  as it is for a call that completes a shape. A script that approves has to list,
+  and to send `"reviewed": true`.
+
 ## 0.4.1, 2027-01-01
 
 One fix, and it is about money. If you run laicai with `--history`, please update.

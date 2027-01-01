@@ -523,3 +523,27 @@ fn a_movement_booked_long_ago_is_not_booked_again() {
     let again = propose(&mut o, 40);
     assert_eq!(again["status"], "refused", "{again}");
 }
+
+#[test]
+fn what_was_booked_long_ago_is_shown_and_a_book_that_cannot_be_read_says_so() {
+    let (mut o, _) = start(&[], &[], MemFiles::default(), false).unwrap();
+    o.book(1, 5_00);
+    for id in 2..40 {
+        o.book(id, 600 + id);
+    }
+    let first = laicai_core::TransferId((u128::from(ADLER.0) << 80) | (1 << 16) | 1);
+    assert!(o.gateway.book().pending_state(first).is_none());
+    o.propose(40, 5_00);
+    let before = |o: &mut Office| {
+        let shown = o.gateway.show(ADLER, "ben");
+        shown[0]["completes"]["booked_before"].clone()
+    };
+    // With the disk gone nobody is told that there is nothing.
+    let files = std::mem::take(&mut *o.history.files());
+    let found = before(&mut o);
+    assert_eq!(found["all_bookings_read"], false, "{found}");
+    *o.history.files() = files;
+    let found = before(&mut o);
+    assert_eq!(found["all_bookings_read"], true, "{found}");
+    assert_eq!(found["bookings"][0]["reservation"], 1, "{found}");
+}

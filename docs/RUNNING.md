@@ -206,7 +206,24 @@ change after the first approval, that one no longer counts and the next is
 the first. The agent is not told, and
 it is better not to tell it: it talks to the client.
 
-Two more things stand there. `paid_before` lists payments of the same amount
+Three more things stand there. `booked_before` lists what is booked, or waits,
+and looks like the same thing, because it was made from the same document, or
+because the kind of event, the security, the day and the cash that moved are the
+same:
+
+```json
+"completes": { "booked_before": { "all_bookings_read": true, "bookings": [ {
+  "reservation": 41, "status": "booked", "custodian": 0, "kind": "dividend",
+  "date": "2026-05-15", "amount": "265.05", "currency": "EUR",
+  "same_document": true, "same_figures": true } ] } }
+```
+
+A line of the office file has `"from": "the office file"` in place of a
+reservation. At most fifty are listed, and `and_others` counts the rest. Two
+equal fees on one day do happen, so nothing is refused for it: look, and approve
+it as reviewed.
+
+`paid_before` lists payments of the same amount
 to the same holding, booked or still waiting, whichever account they went to: a reminder of a call looks much like another call. And if a payment goes to an
 account the office watches, or can be made of money that came from one, that
 is shown, with the most of it that can have come from there. The accounts are

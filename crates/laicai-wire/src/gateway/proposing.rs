@@ -27,6 +27,8 @@ struct Behind {
     doubts: Vec<Doubt>,
     /// The mark of the bank's movement it is.
     movement: Option<Digest>,
+    /// What its document is known by.
+    document: Option<String>,
     /// Whether a bank's file is behind it that does not report it.
     unreported: bool,
 }
@@ -70,6 +72,7 @@ impl Gateway {
             shaped_by,
             doubts,
             movement,
+            document,
             unreported,
         } = match self.behind(args, at)? {
             Ok(behind) => behind,
@@ -118,6 +121,10 @@ impl Gateway {
                 if !names.is_empty() {
                     brief["shaped_by"] = json!(names);
                 }
+                if let Some(document) = document {
+                    // A restart finds here what it was booked from.
+                    brief["document_digest"] = json!(document);
+                }
                 if unreported {
                     findings.push(UNREPORTED.into());
                 }
@@ -165,7 +172,7 @@ impl Gateway {
         let sources = self.sources(args)?;
         shaped_by.extend(sources.iter().map(|text| self.written(*text)));
         let mut doubts = Vec::new();
-        let mut movement = None;
+        let (mut movement, mut document) = (None, None);
         if let Some(evidence) = args.get("evidence") {
             let grounding = self.ground(&args["reading"], evidence, at)?;
             if !grounding.contradicted.is_empty() {
@@ -173,6 +180,7 @@ impl Gateway {
             }
             doubts = grounding.doubts;
             movement = grounding.movement;
+            document = grounding.digest;
             shaped_by.insert(self.written(grounding.document));
         }
         let mut unreported = false;
@@ -188,6 +196,7 @@ impl Gateway {
             shaped_by,
             doubts,
             movement,
+            document,
             unreported,
         }))
     }

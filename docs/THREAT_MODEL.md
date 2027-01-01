@@ -211,10 +211,10 @@ server; put the TLS proxy's own limits in front.
 - `laicai net` and `laicai proxy` put no secret salt in their logs. A party
   to a netting can try guesses at its neighbour's statement against the hash
   in its own receipt.
-- Nothing notices that a document has been booked before, except a call: its
-  reviewer sees earlier payments of the same amount to the same payee. A
-  notice stays listed after its proposal is posted, and a statement line may
-  be the same dividend. For those the reviewer has to know what was booked.
+- A document that was booked before is shown to the reviewer as that, and so is
+  a booking with the same figures (P13) or a call paid before (P11). A dividend
+  whose day or amount differs by anything is not, nor are the office file's own fees,
+  purchases and sales. There the reviewer still has to know what was booked.
 - A forged notice is read like a true one. The reader checks that a
   document says what it is taken to say, not that the document is
   honest; what it leads to waits for a person either way. The person sees

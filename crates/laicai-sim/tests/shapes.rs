@@ -779,6 +779,7 @@ fn statements_and_the_queue(before: &[Value], after: &[Value]) {
             "effective": "2026-04-18" } });
         let told = run.ask(Tool::ProposeBooking, &back);
         assert_eq!(told["status"], "reserved", "{told}");
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &ben(), true, true).unwrap();
     }
     run.archive.extend(run.gateway.take_archive());
@@ -871,6 +872,7 @@ fn no_two_decisions_have_a_salt_that_can_be_guessed() {
     let mut run = Run::with(&json!([]), ON_FILE);
     for id in [1, 2] {
         run.propose_fee(id, 1, "10.00");
+        run.gateway.show(ADLER, "ben");
         run.gateway.decide(id, &ben(), true, true).unwrap();
     }
     let mine = decisions(&run.gateway.take_archive());
@@ -1603,6 +1605,14 @@ fn a_fee_is_never_a_payment_made_twice() {
     let mut run = Run::with(&json!([]), ON_FILE);
     run.propose_fee(1, 1, "50.00");
     run.propose_fee(2, 1, "50.00");
+    // Two of one day look alike, and that is all that is said.
+    let found = run.completes();
+    let said: Vec<&String> = found.as_object().unwrap().keys().collect();
+    assert_eq!(said, ["booked_before"]);
+    // What another bank charged is another fee.
+    let mut run = Run::with(&json!([]), ON_FILE);
+    run.propose_fee(1, 1, "50.00");
+    run.propose_fee(2, 2, "50.00");
     assert_eq!(run.completes(), Value::Null);
 }
 

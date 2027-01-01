@@ -33,6 +33,15 @@ pub fn pseudonym(secret: &[u8; 32], cell: CellId, kind: &str, raw: &str) -> Stri
     format!("{kind}:{}", &Digest(*tag.as_bytes()).to_hex()[..16])
 }
 
+/// What a sealed document is known by, so that the same text is known again
+/// after a restart. It goes in the log, and an agent holds hashes of the log:
+/// without the secret nobody can try a guessed text against it.
+pub fn document_digest(secret: &[u8; 32], cell: CellId, text: &str) -> String {
+    let parts = [&secret[..], &cell.0.to_le_bytes(), b"a document"];
+    let key = Domain::Pseudonym.derive_key(&parts.concat());
+    Digest(*blake3::keyed_hash(&key, text.as_bytes()).as_bytes()).to_hex()
+}
+
 /// Something nobody without the secret can guess, for the log entry at
 /// `index`; the same whenever the log is written again.
 pub fn salt(secret: &[u8; 32], cell: CellId, index: u64) -> String {

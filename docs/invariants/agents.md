@@ -334,7 +334,8 @@ statement says who was paid, also when this notice names another account. A name
 that goes on to be another fund's on file is that fund's. The
 approval has to say that they looked. A payment of another amount, or whose
 payee the books cannot tell to be the same, is not shown, and neither is a
-fee: the same fee every month is what a fee is.
+fee: the same fee every month is what a fee is. Two equal fees of one day are
+shown by P13.
 
 <details><summary>7 tests</summary>
 
@@ -366,6 +367,42 @@ too large to be asked about.
 `a_capital_call_is_tried_at_the_bank_that_pays_it`,
 `no_amount_is_too_large_to_be_asked_about`,
 `no_amount_an_agent_can_write_stops_the_server` · every simulator run
+
+</details>
+
+**P13. A reviewer is told what is booked already, and an agent never is.**\*
+Beside a proposal the reviewers are shown the client's other bookings, made or
+waiting, that came from the same document, and those with the same figures: the
+kind of event, the security, the holding or the bank that charged a fee, the day and the cash that moved. The
+dividends and distributions of the office file are looked at too. A call is
+known by its figures in P11, and here by its document. Nothing is refused for
+it. The approval has to say that they looked, and counts for what the queue
+last listed to that person, as with P8; what they were shown is logged with the
+decision. A proposal that was declined or has lapsed is not shown. A restart
+changes none of it, and neither does history on the disk. The agent's answer is
+the same either way. At most fifty are listed and the rest are counted. Where
+not every booking could be read, `all_bookings_read` is false, and that has to
+be looked at too.
+
+<details><summary>17 tests</summary>
+
+`sim`: `a_notice_booked_before_is_shown_to_the_next_reviewer`,
+`a_dividend_already_on_the_statement_is_shown_with_its_notice`,
+`the_tax_on_a_dividend_is_not_taken_for_a_dividend`,
+`a_booking_that_differs_in_the_day_or_the_money_is_not_shown`,
+`two_copies_of_a_notice_that_wait_together_are_both_shown`,
+`a_call_is_shown_by_its_letter_and_otherwise_as_paid_before`,
+`a_notice_whose_proposal_was_declined_is_not_called_booked`,
+`a_notice_whose_proposal_lapsed_is_not_called_booked`,
+`what_was_booked_before_is_still_known_after_a_restart`,
+`what_was_booked_long_ago_is_shown_and_a_book_that_cannot_be_read_says_so`,
+`it_is_approved_as_reviewed_and_after_a_look_or_not_at_all`,
+`a_copy_proposed_after_the_look_has_the_reviewer_look_again`,
+`one_declined_unseen_is_logged_as_not_shown`,
+`the_agent_is_told_nothing_of_it`,
+`a_long_list_is_cut_and_what_is_left_out_is_counted`,
+`a_fee_is_never_a_payment_made_twice`,
+`the_log_does_not_hold_a_digest_that_a_guess_can_be_tried_against` · every simulator run
 
 </details>
 
