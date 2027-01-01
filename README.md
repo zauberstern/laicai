@@ -16,7 +16,7 @@
   <a href="https://github.com/zauberstern/laicai/actions/workflows/ci.yml"><img src="https://github.com/zauberstern/laicai/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/zauberstern/laicai/actions/workflows/prove.yml"><img src="https://github.com/zauberstern/laicai/actions/workflows/prove.yml/badge.svg?branch=main" alt="Proofs"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0-B8693F" alt="Apache 2.0"></a>
-  <a href="https://m8ven.ai/mcp/zauberstern-laicai-nwzv6g?s=readme"><img src="https://m8ven.ai/badge/mcp/zauberstern-laicai-nwzv6g?v=a8c1d0b103bddc157c41a3ac673e081e" alt="M8ven Score"></a>
+  <a href="https://m8ven.ai/mcp/zauberstern/laicai?s=readme"><img src="https://m8ven.ai/badge/mcp/zauberstern/laicai" alt="M8ven Score"></a>
 </p>
 
 **laicai** is an exact ledger that posts a million real payments a second, and a
