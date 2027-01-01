@@ -21,7 +21,7 @@ other instruments, private holdings, custody accounts, dated prices and
 guidelines are not made from these three tables: write them in the
 office file or extend the script when they are needed.
 
-    scripts/office_from_csv.py --as-of 2025-01-02 \\
+    scripts/office_from_csv.py --as-of 2025-01-02 --fx USD=EUR:0.92 \\
         examples/spreadsheet/clients.csv \\
         examples/spreadsheet/instruments.csv \\
         examples/spreadsheet/holdings.csv > my-office.json
@@ -32,6 +32,7 @@ import argparse
 import csv
 import datetime
 import json
+import re
 import sys
 
 
@@ -54,9 +55,43 @@ def date_arg(text):
     return text
 
 
+RATE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+
+
+def fx_arg(text):
+    left, colon, rate = text.partition(":")
+    source, equals, target = left.partition("=")
+    codes = (source, target)
+    if (
+        not colon
+        or not equals
+        or not all(
+            len(code) == 3 and code.isascii() and code.isalpha() and code.isupper()
+            for code in codes
+        )
+        or source == target
+        or not RATE.fullmatch(rate)
+        or not any(digit in "123456789" for digit in rate)
+    ):
+        raise argparse.ArgumentTypeError(
+            "expected CURRENCY=CURRENCY:RATE, as in USD=EUR:0.92"
+        )
+    return source, target, rate
+
+
 def read_rows(path, required, optional=()):
+    try:
+        return read_utf8_rows(path, required, optional)
+    except UnicodeDecodeError:
+        raise Refused(f"{path}: not UTF-8; save it as CSV UTF-8") from None
+
+
+def read_utf8_rows(path, required, optional=()):
     with open(path, newline="", encoding="utf-8-sig") as file:
-        reader = csv.reader(file)
+        head_line = file.readline()
+        file.seek(0)
+        delimiter = ";" if head_line.count(";") > head_line.count(",") else ","
+        reader = csv.reader(file, delimiter=delimiter)
         try:
             head = next(reader)
         except StopIteration:
@@ -179,6 +214,17 @@ def read_holdings(path, clients, instruments):
     return holdings
 
 
+def read_fx(pairs):
+    rates = []
+    seen = set()
+    for source, target, rate in pairs:
+        if (source, target) in seen:
+            raise Refused(f"--fx {source}={target}: this pair has a rate already")
+        seen.add((source, target))
+        rates.append({"from": source, "to": target, "rate": rate})
+    return rates
+
+
 def build(args):
     clients = read_clients(args.clients)
     instruments, issuers = read_instruments(args.instruments)
@@ -189,6 +235,7 @@ def build(args):
     return {
         "laicai_office": 1,
         "as_of": args.as_of,
+        "fx": read_fx(args.fx),
         "issuers": [issuers[ident] for ident in sorted(issuers)],
         "instruments": [instruments[ident] for ident in sorted(instruments)],
         "clients": [clients[cell] for cell in sorted(clients)],
@@ -204,6 +251,14 @@ def main():
         required=True,
         type=date_arg,
         help="the day the office opens and its prices are for (yyyy-mm-dd)",
+    )
+    parser.add_argument(
+        "--fx",
+        action="append",
+        default=[],
+        type=fx_arg,
+        metavar="CURRENCY=CURRENCY:RATE",
+        help="an exchange rate between two currencies, one option for each pair (e.g. USD=EUR:0.92)",
     )
     parser.add_argument("-o", "--output", help="write the office here instead of standard output")
     parser.add_argument("clients", help="clients CSV")
