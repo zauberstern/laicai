@@ -1,0 +1,4 @@
+id,isin,name,currency,price,withholding,issuer,issuer_name,issuer_country,issuer_sector
+1,DE000KST0001,Kestrel Solar AG,EUR,24.50,0.26375,1,Kestrel Solar AG,DE,Utilities
+2,DE000MRW0002,Marlow Robotics SE,EUR,78.20,0.26375,2,Marlow Robotics SE,DE,Industrials
+3,US000BPK0003,Bluepeak Analytics Inc.,USD,142.00,0.30,3,Bluepeak Analytics Inc.,US,Technology
