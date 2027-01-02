@@ -37,7 +37,7 @@
     <h2>Recovery after a kill</h2>
     <p>Ten million real payments were on the books. Every engine was killed without warning, started again and asked what one account holds.</p>
     <p>laicai’s ledger answered after 3.4 milliseconds, PostgreSQL after 17 seconds and TigerBeetle after 30. Those two finish recovering before they answer anyone. laicai finds your account first and recovers the rest behind it. SQLite was the quickest, at 1.7 milliseconds.</p>
-    <p class="fine">TigerBeetle ran as a single copy, and it is made to run as several. With twice as many payments it was back in 4 seconds. This is the ledger by itself. It has every account back after a third of a second, and the full server also checks its log before it opens. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md#the-same-race-on-real-payments">The evidence</a></p>
+    <p class="fine">TigerBeetle ran as a single copy, and it is made to run as several. How long those two take depends on the moment: killed just after a checkpoint, TigerBeetle was back in 4 seconds and PostgreSQL in 0.15. This is the ledger by itself. It has every account back after a third of a second, and the full server also checks its log before it opens. <a href="https://github.com/zauberstern/laicai/blob/main/docs/benchmarks/ledger.md#the-same-race-on-real-payments">The evidence</a></p>
   </div>
 </section>
 

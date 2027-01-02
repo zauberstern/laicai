@@ -128,9 +128,35 @@ The lead in speed is larger than at half the size. Of the 39 comparisons in
 [`race-real-20m.json`](../bench/race-real-20m.json) laicai is faster in 37 and
 slower in 2: the first balance against SQLite, behind a socket and with everything in
 memory. Until every account is back it also loses to TigerBeetle with everything in
-memory, 6.7 s against 4.0. TigerBeetle was back in 30 s at 10 million and in 4 s at 20.
-Probably that depends on how much it had written since its last checkpoint; it was
-not looked into.
+memory, 6.7 s against 4.0.
+
+**The wait after a kill depends on when the kill comes.** TigerBeetle was back
+in 30 s at 10 million payments and in 4 s at 20. It takes a checkpoint every 960
+requests, and after a kill it does every request since the last one again before it
+answers anyone. The race at 10 million stopped 539 requests after a checkpoint. The one
+at 20 million stopped on the very request that sets one off. So neither figure
+says how TigerBeetle grows with its books. The same payments again, on a machine like the
+race's, killed at four moments, once each:
+
+| TigerBeetle killed after | Requests since its checkpoint | One balance |
+|---|---:|---:|
+| 5.4 million payments | 940 | 27 s |
+| 5.9 million | 41 | 4.2 s |
+| 7.9 million | 291 | 25 s |
+| 9.9 million | 539 | 29 s |
+
+Part of that is its client, which waits longer and longer between attempts. In three
+more restarts at the last of these the server was ready after 25 to 27 s, and the
+race's client had its answer after 27 to 31. Several copies would not
+make anyone wait for this, because another one takes over.
+
+PostgreSQL's 17 s depends on it too, and on our settings. The race asks for a checkpoint
+once the accounts are open, and `max_wal_size=16GB` lets it put off the next one until after
+the last payment, so it does all ten million again. This time that took 15.9 s. Killed
+once more right after the checkpoint that ends its recovery, it was back in 0.15 s.
+
+laicai behind a socket, killed at eight moments between 4 and 10 million payments and
+started three times after each, had one balance after 2.7 to 4.9 ms, and 2,197 after 0.24 to 0.44 s.
 
 **Where laicai loses.**
 

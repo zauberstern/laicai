@@ -62,7 +62,7 @@
     </picture>
   </figure>
   <div class="narrow">
-    <p>The picture has laicai's book behind a small server made for the race, which must start before it can answer and so needs 3.4 milliseconds. There SQLite is ahead, and it is also ahead where laicai has all of its history in memory and needs 77. TigerBeetle's wait varies: with twenty million payments every account was back after 4 seconds, where laicai took 0.5 with history on disk and 6.7 without.</p>
+    <p>The picture has laicai's book behind a small server made for the race, which must start before it can answer and so needs 3.4 milliseconds. There SQLite is ahead, and it is also ahead where laicai has all of its history in memory and needs 77. The wait of the other two depends on the moment of the kill, because they do again whatever came after their last checkpoint. Right after one, TigerBeetle is back in 4 seconds and PostgreSQL in 0.15. With twenty million payments the kill came at such a moment for TigerBeetle, and every account was back after 4 seconds, where laicai took 0.5 with history on disk and 6.7 without.</p>
     <p>That is one account. For 2,197 from all over the book SQLite is first: it reads just those in 10 milliseconds, where laicai brings back all 2.2 million in 0.35 seconds, and 4.1 if it keeps nothing but its journal. SQLite without an index for an account's movements also needs half the disk space that laicai does when it keeps history there.</p>
     <p>And this is the book alone. <code>laicai serve</code> waits for every account, and with an archive it also holds its signed log to the digest the log keeps of itself, which adds about 0.2 seconds for 200,000 answers.</p>
   </div>
